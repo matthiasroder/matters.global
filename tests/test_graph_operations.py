@@ -1,4 +1,4 @@
-"""The same primitive graph rules serve files and database-owned drafts."""
+"""Exercise the same graph rules on files and in-memory drafts."""
 
 import copy
 import json

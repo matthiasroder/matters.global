@@ -5,10 +5,8 @@ Matters graphs through the existing Python engine. Graphs remain JSON files on
 the machine running the server. No Matters account or subscription is required.
 The CLI and browser continue to use those files and the same mutation rules.
 
-This implementation supplies a **stdio MCP server**. It does not provide a
-hosted account service, a public HTTP endpoint, billing, or company hosting.
-Model access belongs to the calling client; ordinary graph tools do not call a
-model provider or require model credentials.
+The MCP server communicates with the client over standard input and output.
+The client handles model access. Graph tools run without model credentials.
 
 ## Install and start
 
@@ -271,65 +269,15 @@ existing graph or its associated artifacts. Native graph JSON can also be
 imported. Pass `-` as the import source to read standard input. Export/import
 does not modify the source graph.
 
-The package excludes installation account permissions, client connection
-settings, credential files and embedding cache blobs. Graph labels and canonical
-citation content are exported in full, so review the package before sharing it.
-Assign destination access explicitly. Cached embeddings can be regenerated
-deliberately:
+The package contains graph facts and citations without client settings or
+embedding caches. Graph labels and citation content are exported in full, so
+review the package before sharing it. To regenerate cached embeddings on import:
 
 ```sh
 matters import project.bundle.json --state /absolute/path/to/imported.json --rebuild-embeddings
 ```
 
 Rebuilding uses the configured local embedding backend and may download its
-model on first use. Ordinary import does not make model calls or download a
-model. If rebuilding fails, treat the import as failed and inspect the reported
-result before retrying. Keep the source until the imported graph and citations
-have been verified. This release provides explicit transfer, not background
-synchronization between installations.
-
-## Connect ChatGPT web to a local or private server
-
-The standard ChatGPT web product will use a Matters Cloud account and our
-hosted HTTPS MCP connection. Local CLI, browser and local MCP clients remain
-account-free.
-
-The connectivity details below are a technical reference for operator testing
-or managed private installations. They are not standard customer onboarding,
-and normal ChatGPT web users will not be asked to configure a local tunnel.
-
-ChatGPT web cannot reach a laptop's `localhost` simply because a browser tab can
-open it. A running network path from OpenAI to the MCP server is required, and
-the local machine must remain awake and connected.
-
-**Secure MCP Tunnel** can forward the stdio server without opening a public
-listener. Run OpenAI's `tunnel-client` on the machine that can launch Matters;
-configure the scoped `matters mcp` command. The operator needs a Platform tunnel
-identity, runtime credentials, appropriate tunnel permissions, and permission
-to add the connection in the target ChatGPT workspace. Associate the tunnel with
-that workspace, configure the private connection, then verify discovery and a
-representative read. Start with `--read-only`. Follow the current
-[Secure MCP Tunnel setup guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
-for credential handling and exact commands.
-
-An alternative is an authenticated, publicly reachable HTTPS MCP service using
-Streamable HTTP. That requires a separate HTTP deployment or bridge; this stdio
-command does not supply one. Keep per-user authorization and graph access checks
-at that boundary. OpenAI's [ChatGPT connection guide](https://developers.openai.com/plugins/deploy/connect-chatgpt)
-describes both routes and their workspace requirements. Public plugin submission
-has additional requirements; a private testing tunnel alone is not a public
-distribution endpoint.
-
-**Do not forward `matters web` as the MCP service.** That server's launch token
-also grants its interactive shell. Forward the graph-only MCP process, retain
-its graph allowlist, and control who may use the connection.
-
-Private graph storage does not keep all model input on the private machine:
-tool results sent to ChatGPT or another hosted model leave the installation.
-Choose the connection and permitted graph scope accordingly.
-
-Repository tests verify local protocol behavior using example graphs. An actual
-ChatGPT web connection requires an operator-owned account, workspace permissions
-and tunnel configuration. A local SDK test or these instructions do not establish
-that live connection; it must be demonstrated separately before claiming it works
-for a specific installation.
+model on first use. Ordinary imports use the provided graph and citations
+without loading a model. Inspect any error before retrying. Keep the source
+until you have verified the imported graph and citations.

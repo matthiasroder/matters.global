@@ -129,12 +129,7 @@ def graph_payload(state_path=None):
 
 
 def graph_payload_from_state(matters, conditions, dependencies, *, graph_id):
-    """Build the shared visual model without selecting or opening a file.
-
-    Hosted callers first authorize a graph through their repository, then pass
-    its exact snapshot and stable graph ID. The local path wrapper above keeps
-    its existing identity and display-path behavior.
-    """
+    """Build the visual model from graph facts and a stable graph ID."""
 
     index = graph_index_or_api_error(matters, conditions, dependencies)
     overview_layout, overview_nodes = build_overview_layout(index)

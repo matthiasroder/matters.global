@@ -152,9 +152,8 @@ def create_mcp_server(graphs, *, read_only=False):
 def register_mcp_tools(server, service):
     """Register the same versioned graph tools against an injected service.
 
-    Local and hosted adapters supply their own graph-access boundary. Tool
-    names, schemas, annotations, result envelopes and engine operations remain
-    identical across transports.
+    The supplied service controls graph access. Tool names, schemas,
+    annotations, and result envelopes are defined here.
     """
 
     reads = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)

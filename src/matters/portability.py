@@ -123,9 +123,7 @@ def export_bundle(state_path):
 def build_bundle(graph, sources=None):
     """Build a portable package from facts, without reading or writing files.
 
-    Hosted storage and local files share this codec so citations, legacy
-    normalization and graph validation have the same meaning everywhere.
-    Installation-specific graph identity and access records are never copied.
+    Canonicalize graph facts and citations, including legacy condition values.
     """
     graph = _canonical_graph(graph)
     if sources is None:

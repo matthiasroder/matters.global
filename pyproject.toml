@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matters-global"
-version = "0.1.0"
+version = "0.1.2"
 description = "Engine and agent skill support for working with matters, conditions, dependencies, universe, frontier, and horizon."
 requires-python = ">=3.10"
 readme = "README.md"
@@ -21,8 +21,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+mcp = [
+  "mcp>=1.30,<2",
+]
 test = [
   "pytest>=9",
+  "httpx>=0.27,<0.29",
 ]
 anthropic = [
   "anthropic>=0.117",
@@ -42,7 +46,7 @@ matters = "matters.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-matters = ["web_assets/*"]
+matters = ["web_assets/*", "web_assets/vendor/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

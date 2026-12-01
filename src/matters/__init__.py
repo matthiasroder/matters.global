@@ -19,6 +19,11 @@ Two consequences for anyone importing them, both deliberate at 0.1.0:
 on a state file that contains a cycle.
 """
 
+from pkgutil import extend_path
+
+# Installed extensions may add their own subpackages under matters.
+__path__ = extend_path(__path__, __name__)
+
 from .engine import (
     as_condition_list,
     condition_label,

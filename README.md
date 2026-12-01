@@ -50,10 +50,18 @@ The skills are intentionally thin. Shared behavior belongs in `src/matters`, not
 
 [skills/matters/SKILL.md](skills/matters/SKILL.md) owns graph persistence, including scoped authorisation for verified completion marks during an execution run. [skills/matters-coach/SKILL.md](skills/matters-coach/SKILL.md) is the coaching layer for goals, planning, progress and reviews. [skills/matters-triage/SKILL.md](skills/matters-triage/SKILL.md) executes eligible work across a selected graph, verifies results, defers individual blockers and records evidence for resumption. It follows the matters skill for every write; reviews and dry runs remain read-only.
 
+## Installing Matters
+
+```sh
+python -m pip install 'https://github.com/matthiasroder/matters.global/archive/refs/tags/v0.1.2.tar.gz'
+```
+
+See the [local MCP guide](docs/local-mcp.md) to connect a client to your graphs.
+
 ## Local Development
 
 ```sh
-python -m pip install -e '.[test,providers]'
+python -m pip install -e '.[test,providers,mcp]'
 python -m pytest
 ```
 

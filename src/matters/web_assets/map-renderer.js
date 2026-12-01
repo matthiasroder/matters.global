@@ -39,6 +39,7 @@ const EMPTY_MODEL = Object.freeze({
 });
 
 const EDGE_STYLES = Object.freeze({
+  ownership: { color: "#8294a5", alpha: 0.45, width: 0.65, arrows: false, arrowSize: 0 },
   faded: { color: PALETTE.line, alpha: 0.025, width: 0.75, arrows: false, arrowSize: 0 },
   normal: { color: PALETTE.line, alpha: 0.085, width: 0.75, arrows: true, arrowSize: 3.2 },
   focused: { color: PALETTE.gold, alpha: 0.76, width: 1.45, arrows: true, arrowSize: 4.5 },
@@ -58,8 +59,11 @@ const LARGE_GRAPH_THRESHOLD = 180;
 export function createOverviewRenderer({
   container,
   onSelect = () => {},
+  onConditionSelect = () => {},
+  conditionProjector = null,
   onError = () => {},
-  reducedMotion = false
+  reducedMotion = false,
+  minimal = false
 } = {}) {
   if (!(container instanceof HTMLElement)) {
     const error = new TypeError("Overview renderer requires a container element");
@@ -141,24 +145,38 @@ export function createOverviewRenderer({
     const rawNodes = Array.isArray(model.nodes) ? model.nodes : [];
     const rawEdges = Array.isArray(model.edges) ? model.edges : [];
 
-    nodes = rawNodes.map((node, index) => normalizeNode(node, index, rawNodes.length));
+    const matters = rawNodes.map((node, index) => normalizeNode(node, index, rawNodes.length));
+    const projection = typeof conditionProjector === "function"
+      ? conditionProjector(matters, rawEdges, Object.fromEntries(matters.map(node => [node.id, node])), { showConditions: model.showConditions === true,
+        matterIds: (model.layoutNodes || rawNodes).map(node => node.id) })
+      : { nodes: matters, edges: rawEdges };
+    nodes = projection.nodes.map((node, index) => node.type === "condition" ? normalizeNode(node, index, projection.nodes.length) : node);
     nodeLookup = new Map(nodes.map((node) => [node.id, node]));
     projectedNodes = nodes.map((node) => {
       const projected = { id: node.id, node, x: 0, y: 0, depth: 0, radius: 3 };
       node.projected = projected;
       return projected;
     });
-    edges = rawEdges
+    edges = projection.edges
       .map((edge) => ({
+        type: edge.type,
+        directed: edge.directed,
         source: nodeLookup.get(String(edge?.source ?? "")),
         target: nodeLookup.get(String(edge?.target ?? ""))
       }))
       .filter((edge) => edge.source && edge.target);
 
-    emphasis = emphasisState(model);
+    const selected = model.showConditions && nodes.find(node => node.type === "condition"
+      && node.matterId === model.selectedCondition?.matterId && node.conditionIndex === model.selectedCondition.index);
+    const matched = new Set(model.matchIds || []);
+    emphasis = emphasisState(selected || model.showConditions ? { ...model,
+      selectedId: selected?.id || model.selectedId,
+      matchIds: [...matched, ...nodes.filter(node => node.type === "condition" && matched.has(node.matterId)).map(node => node.id)]
+    } : model);
     cacheVisualStyles();
-    world = worldBounds(nodes);
+    world = worldBounds(matters);
     hoverNode = hoverNode ? nodeLookup.get(hoverNode.id) || null : null;
+    announceNode(hoverNode);
     scheduleDraw();
   }
 
@@ -215,6 +233,7 @@ export function createOverviewRenderer({
     canvas.removeEventListener("pointerup", pointerUp);
     canvas.removeEventListener("pointercancel", pointerUp);
     canvas.removeEventListener("wheel", wheel);
+    canvas.removeEventListener("keydown", keyboardCondition);
     canvas.remove();
     pointers.clear();
     projectedNodes = [];
@@ -244,9 +263,11 @@ export function createOverviewRenderer({
     projectNodes();
     if (!moving) {
       classifyNodeOverlaps();
-      drawSystemBoundaries(projectedNodes);
-      drawOrbitGuides(projectedNodes);
-      drawSunHalos(projectedNodes);
+      if (!minimal) {
+        drawSystemBoundaries(projectedNodes);
+        drawOrbitGuides(projectedNodes);
+        drawSunHalos(projectedNodes);
+      }
     }
     drawEdges(moving);
     if (moving) {
@@ -259,6 +280,11 @@ export function createOverviewRenderer({
   }
 
   function drawAtmosphere(moving) {
+    if (minimal) {
+      context.fillStyle = "#fbfcf7";
+      context.fillRect(0, 0, width, height);
+      return;
+    }
     if (moving) {
       context.fillStyle = PALETTE.paper;
       context.fillRect(0, 0, width, height);
@@ -273,7 +299,7 @@ export function createOverviewRenderer({
   }
 
   function rebuildBackground() {
-    if (!backgroundContext) return;
+    if (minimal || !backgroundContext) return;
     backgroundCanvas.width = Math.round(width * dpr);
     backgroundCanvas.height = Math.round(height * dpr);
     backgroundContext.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -595,7 +621,7 @@ export function createOverviewRenderer({
   function drawTooltip(projected) {
     if (!projected) return;
     const label = truncate(projected.node.label || projected.node.id, 46);
-    const status = projected.node.resolved
+    const status = projected.node.type === "condition" ? projected.node.truth ? "met" : "not met" : projected.node.resolved
       ? "resolved"
       : projected.node.actionable
         ? "actionable"
@@ -620,8 +646,8 @@ export function createOverviewRenderer({
     context.fillText(label, x + 11, y + 18);
     context.font = "500 10px ui-sans-serif, system-ui, sans-serif";
     context.fillStyle = PALETTE.mutedInk;
-    context.fillText(`${status} · depth ${projected.node.layer}`, x + 11, y + 35);
-    context.fillText(`${projected.node.impact} downstream`, x + 11, y + 49);
+    context.fillText(projected.node.type === "condition" ? `Condition · ${status}` : `${status} · depth ${projected.node.layer}`, x + 11, y + 35);
+    context.fillText(projected.node.type === "condition" ? `For ${projected.node.matterId}` : `${projected.node.impact} downstream`, x + 11, y + 49);
     context.restore();
   }
 
@@ -649,7 +675,7 @@ export function createOverviewRenderer({
       projected.y = screenY + rotatedY * scale * perspective;
       projected.depth = depth;
       projected.worldScale = scale * perspective;
-      projected.radius = clamp(node.baseRadius * perspective * zoomRadius, 2.6, 17);
+      projected.radius = node.type === "condition" ? clamp(node.baseRadius * perspective * zoomRadius, 1.2, 7.2) : clamp(node.baseRadius * perspective * zoomRadius, 2.6, 17);
       projected.hidden = !lodVisible(node);
     });
     projectedNodes.sort((a, b) => b.depth - a.depth);
@@ -797,6 +823,7 @@ export function createOverviewRenderer({
     });
 
     edges.forEach((edge) => {
+      if (edge.type === "ownership") { edge.renderKind = "ownership"; return; }
       const kind = edgeEmphasis(edge, emphasis);
       const filterMismatch = emphasis.filterActive
         && !(emphasis.matches.has(edge.source.id) && emphasis.matches.has(edge.target.id));
@@ -858,6 +885,7 @@ export function createOverviewRenderer({
       const nextHover = hitTest(point.x, point.y);
       if (nextHover?.id !== hoverNode?.id) {
         hoverNode = nextHover;
+        announceNode(hoverNode);
         canvas.style.cursor = hoverNode ? "pointer" : "grab";
         scheduleDraw();
       }
@@ -913,7 +941,7 @@ export function createOverviewRenderer({
     if (wasSingle && !endingGesture.moved && event.button === 0) {
       const selected = hitTest(point.x, point.y);
       try {
-        onSelect(selected?.id ?? null);
+        selectNode(selected);
       } catch (error) {
         report(error);
       }
@@ -974,6 +1002,30 @@ export function createOverviewRenderer({
   const pointerMove = guarded(handlePointerMove);
   const pointerUp = guarded(handlePointerUp);
   const wheel = guarded(handleWheel);
+  function selectNode(node) {
+    if (node?.type === "condition") onConditionSelect(node.matterId, node.conditionIndex);
+    else onSelect(node?.id ?? null);
+  }
+  function announceNode(node) {
+    canvas.setAttribute("aria-label", model.showConditions && node
+      ? node.type === "condition"
+        ? `Condition ${node.conditionIndex + 1} for ${node.matterId}: ${node.label}, ${node.truth ? "met" : "not met"}`
+        : `Matter: ${node.label}`
+      : "Matters overview. Drag to rotate, Shift-drag to pan, and use the mouse wheel to zoom.");
+  }
+  function keyboardCondition(event) {
+    if (!model.showConditions || !nodes.length) return;
+    if (["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(event.key)) {
+      event.preventDefault();
+      const direction = ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 1;
+      const index = nodes.findIndex(node => node.id === hoverNode?.id);
+      hoverNode = nodes[(index + direction + nodes.length) % nodes.length];
+      announceNode(hoverNode);
+      scheduleDraw();
+    } else if (["Enter", " "].includes(event.key)) {
+      event.preventDefault();selectNode(hoverNode || nodes[0]);
+    }
+  }
 
   canvas.addEventListener("contextmenu", preventContextMenu);
   canvas.addEventListener("pointerdown", pointerDown);
@@ -981,6 +1033,7 @@ export function createOverviewRenderer({
   canvas.addEventListener("pointerup", pointerUp);
   canvas.addEventListener("pointercancel", pointerUp);
   canvas.addEventListener("wheel", wheel, { passive: false });
+  canvas.addEventListener("keydown", keyboardCondition);
   window.addEventListener("resize", resize);
   resize();
 
@@ -1015,8 +1068,8 @@ function normalizeNode(node, index, count) {
     systemPopulation: Math.max(1, Math.round(finiteNumber(overview.system_population, 1))),
     systemRadius: Math.max(0, finiteNumber(overview.system_radius, 0)),
     orbitRadius: Math.max(0, finiteNumber(overview.orbit_radius, 0)),
-    isSun: orbitLevel === 0,
-    baseRadius: 3.3 + Math.log2(impact + 1) * 1.15 + (orbitLevel === 0 ? 2.2 : 0)
+    isSun: node?.type !== "condition" && orbitLevel === 0,
+    baseRadius: node?.type === "condition" ? 2.3 : 3.3 + Math.log2(impact + 1) * 1.15 + (orbitLevel === 0 ? 2.2 : 0)
   };
 }
 
@@ -1099,12 +1152,14 @@ function labelPriority(node, emphasis) {
 }
 
 function statusColor(node) {
+  if (node.type === "condition") return node.truth ? "#367cbd" : "#c87831";
   if (node.resolved) return PALETTE.resolved;
   if (node.actionable) return PALETTE.actionable;
   return PALETTE.blocked;
 }
 
 function statusKey(node) {
+  if (node.type === "condition") return node.truth ? "condition-met" : "condition-not-met";
   if (node.resolved) return "resolved";
   if (node.actionable) return "actionable";
   return "blocked";

@@ -90,6 +90,8 @@ matters web --state examples/matters.example.json
 
 ## State Files
 
+The graph shipped in this repository, [`.matters/matters.json`](.matters/matters.json), is intentionally empty. Keep personal Matters and other projects’ work in their own graph files.
+
 Runtime state should live outside installed skill directories. By default,
 `matters` uses `~/.local/share/matters/matters.json`. Override that with:
 

@@ -288,6 +288,10 @@ def state_transaction(
         except ValueError as error:
             raise RuleError(str(error)) from error
 
+    # Queue after releasing the graph lock. GitHub never runs on the mutation path.
+    from .matter_pr import after_change
+    after_change(path)
+
 
 # ---------------------------------------------------------------------------
 # Validation primitives

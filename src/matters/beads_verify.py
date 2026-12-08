@@ -14,7 +14,7 @@ import tempfile
 import time
 from xml.etree import ElementTree
 
-from matters import condition_review, documentation
+from matters import condition_review, documentation, matter_pr
 
 AWAITING = "awaiting_verification"
 FILENAME = "beads-verification.json"
@@ -163,6 +163,9 @@ def register(root, args):
         earlier = read(pointer) if pointer.exists() else None
         if "documentation" not in spec:
             raise ValueError("Run matters-beads install to load documentation settings")
+        branch_ref = matter_pr.docs_accept_ref(spec, binding["targets"], sha)
+        if branch_ref:
+            spec = {**spec, "documentation": {**spec["documentation"], "accept_ref": branch_ref}}
         base = documentation.base_for(spec["path"],sha,getattr(args,"base",None),earlier)
         details = dict(id=args.id, repo=name, commit=sha, tests=sorted(set(map(test_selector, args.test))),
                        spec=spec, base=base, docs_version=documentation.VERSION, reviewer_version=condition_review.VERSION, **binding)

@@ -93,6 +93,7 @@ def enroll(root, spec):
         "repo",
         "paths",
         "accept_ref",
+        "use_matter_branch",
         "checks",
         "guidance",
     }:
@@ -130,7 +131,16 @@ def enroll(root, spec):
     guidance = cfg.get("guidance", "")
     if not isinstance(guidance, str):
         raise TypeError("documentation.guidance must be text")
-    return {"repo": repo, "paths": paths, "accept_ref": ref, "checks": checks, "guidance": guidance}
+    if not isinstance(cfg.get("use_matter_branch", False), bool):
+        raise TypeError("documentation.use_matter_branch must be boolean")
+    return {
+        "use_matter_branch": cfg.get("use_matter_branch", False),
+        "repo": repo,
+        "paths": paths,
+        "accept_ref": ref,
+        "checks": checks,
+        "guidance": guidance,
+    }
 
 
 def changed(repo, base, tip):

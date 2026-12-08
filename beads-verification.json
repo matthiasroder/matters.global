@@ -7,6 +7,7 @@
       "documentation": {
         "paths": ["README.md", "docs", "skills", "AGENTS.md", "CLAUDE.md"],
         "accept_ref": "refs/remotes/origin/main",
+        "use_matter_branch": true,
         "guidance": "Use the existing guide for the affected reader. Keep README concise and update skill instructions when the operator workflow changes."
       }
     }

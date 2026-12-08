@@ -44,6 +44,11 @@ this to reject empty and skipped acceptance tests. Enroll
 only trusted local projects and commits. This runs code as the current OS
 user and provides no security sandbox for third-party pull requests.
 
+When upgrading an older enrollment, remove unsupported keys from `review`.
+Only `review.experiments` is supported. Run `matters-beads install` again and
+resubmit open software Beads with the original pre-work `--base`, current
+commit and acceptance test. Closed Beads keep their original result.
+
 ## Submit and verify
 
 1. Claim the Bead and record the commit before the first change (for example,
@@ -151,6 +156,13 @@ first available of `origin/HEAD`, local `main`, and local `master`. Set it
 explicitly for projects using another process. A remote-tracking ref reflects
 the last fetch in the owning checkout. The verifier does not fetch from a
 network, open pull requests, approve its own changes, or publish.
+
+If code and instructions share a repository, set
+`"use_matter_branch": true` in `documentation` to accept checked edits on
+the [tracked Matter branch](matter-pull-requests.md). It must contain the submitted
+code. Apply the checked writer draft to that branch using the project's usual
+process, then reconcile. When no such branch is tracked, `accept_ref` still
+applies. For another documentation repository, use its own acceptance branch.
 
 Checks run in an isolated copy of the candidate documentation. `{code}` is
 an isolated checkout of the exact approved software revision. `{repo}` and

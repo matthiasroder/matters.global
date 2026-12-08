@@ -76,3 +76,9 @@ Follow the [submission and documentation workflow](docs/beads-verification.md).
 Record the revision before work begins. After the implementation passes review,
 the documentation reviewer decides whether readers need an edit. A required edit
 keeps the Bead open until the owning project accepts checked instructions.
+
+For a Matter assigned to this repository on an enrolled graph, bind the work
+branch with `matters pr track` before making changes and accept checked
+documentation there. When the graph resolves the Matter, a separate worker
+opens its draft PR. In triage, start the next eligible Matter without waiting
+for review or merge. See [completion PRs](docs/matter-pull-requests.md).

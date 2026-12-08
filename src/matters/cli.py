@@ -4,6 +4,7 @@ import argparse
 from importlib.metadata import entry_points
 import json
 import sys
+from subprocess import SubprocessError
 from pathlib import Path
 
 from . import rules
@@ -126,6 +127,13 @@ def main(argv=None):
         "--json", action="store_true",
         help="Print the unlock report and its graph revision as JSON.",
     )
+
+    from . import matter_pr
+
+    pr_parser = subparsers.add_parser(
+        "pr", parents=[state_parent], help="Open draft GitHub PRs for completed Matters."
+    )
+    matter_pr.parser_args(pr_parser)
 
     follow_parser = subparsers.add_parser(
         "follow", parents=[state_parent],
@@ -484,6 +492,11 @@ def main(argv=None):
         extension.load()(subparsers)
 
     args = parser.parse_args(argv)
+    if args.command == "pr":
+        try:
+            return matter_pr.cli(args)
+        except (ValueError, OSError, RuntimeError, SubprocessError) as error:
+            parser.error(str(error))
     if hasattr(args, "extension_handler"):
         return args.extension_handler(args, parser)
 

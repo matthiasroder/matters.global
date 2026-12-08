@@ -249,6 +249,10 @@ existing docs cover the change, it records why. If an edit is needed, a writer
 prepares it in the owning project. The Bead stays open until that project accepts
 the checked edit. The reviewer never publishes a website.
 
+A project can also [open a draft PR for each completed Matter](docs/matter-pull-requests.md).
+The final verified condition queues the PR once its prerequisites are complete.
+Triage can start the next eligible Matter while GitHub handles the request.
+
 ## Browser Graph UI
 
 Run a local web UI to inspect and edit the real matters graph in a browser:

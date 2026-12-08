@@ -42,6 +42,8 @@ Use downstream impact, remaining blockers, effort and confidence to choose a bou
 
 Reuse relevant evidence and artifacts before repeating work. Carry out the selected actions with the available tools and record what was verified. Useful preparation can be delivered while the corresponding condition remains false. Defer failed or waiting work with the evidence and the specific change that would let it advance. Continue independent eligible work within scope.
 
+For software delivery, inspect `matters pr status --state <canonical-path>` before starting work. If the graph has an enrolled PR route, use `matters pr track <matter> --state <canonical-path>` for the owning project before assigning Beads or editing code. Use the returned branch for that Matter's code and accepted documentation. On a mixed graph with `only_tracked`, bind only work explicitly assigned to that repository. Private or unrelated Matters stay off that route. If a dependent Matter needs an unmerged prerequisite's code, carry the prerequisite's verified commit into its branch and test the combined result.
+
 ## Verify and reconcile
 
 Reconcile incrementally as evidence becomes available; do not wait for the entire plan to finish. Under authorised execution, verified existing false conditions may be marked true without another approval round. This does not authorise changing criteria, dependencies or scope.
@@ -56,7 +58,7 @@ Reconcile incrementally as evidence becomes available; do not wait for the entir
    ```
 
 4. Verify the read-back and record the result. On a revision conflict, read again and reassess the evidence before retrying. Defer a condition-specific failure while continuing independent work. If graph identity or integrity is uncertain, stop graph writes.
-5. Refresh `unlock --json` and choose again. Matters resolve automatically when their conditions and prerequisites resolve; there is no separate matter-completion write.
+5. Refresh `unlock --json` and choose again. Matters resolve automatically when their conditions and prerequisites resolve; there is no separate matter-completion write. In an enrolled project, resolution automatically queues the draft PR. Continue with the next eligible Matter within the run's scope immediately. Never wait for PR creation, review or merge unless a condition explicitly requires that event. Include PR URLs, pending deliveries or delivery errors in the run report. On resumption use `matters pr reconcile --state <canonical-path>` to recover queued requests.
 
 JSON condition indexes are 0-based; `show` text and `mark` positions are 1-based. `unlock.items[*].false_conditions` are labels, not positions. Use a freshly verified exact unique label or current 1-based position; digit-only labels are parsed as positions. Each mark commits separately and changes the revision, so a later mark needs a refreshed verification pass.
 

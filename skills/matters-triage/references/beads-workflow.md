@@ -149,3 +149,14 @@ matters-beads reviewed "$id" --commit "$sha" --evidence "$condition_review"
 
 This acknowledges the handoff. Only a separate, verified Matters mark changes
 condition truth. See [installation and recovery](https://github.com/matthiasroder/matters.global/blob/main/docs/beads-verification.md).
+
+
+## Hand off a completed Matter
+
+For software work with an enrolled PR route, give workers the Matter's tracked
+branch. Checked documentation can be accepted there when the owning project
+enables it. After independent verification, mark the exact condition and
+refresh eligibility. A Bead closing by itself cannot trigger the completion
+PR. Resolution queues one draft with the verified conditions, even when the
+last change was to a prerequisite. Continue triage while the PR is pending.
+Use `matters pr status --state <canonical-path>` for URLs or delivery errors.

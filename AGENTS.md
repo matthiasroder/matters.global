@@ -88,3 +88,9 @@ stay open until checked and accepted by the owning project. Use
 `matters-beads docs-status --reconcile` before reading pending work.
 The triage coordinator reads `matters-beads pending` and verifies the linked
 conditions independently. See [the workflow](docs/beads-verification.md).
+
+For a Matter assigned to this repository on an enrolled graph, bind the work
+branch with `matters pr track` before making changes and accept checked
+documentation there. When the graph resolves the Matter, a separate worker
+opens its draft PR. In triage, start the next eligible Matter without waiting
+for review or merge. See [completion PRs](docs/matter-pull-requests.md).

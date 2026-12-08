@@ -77,11 +77,14 @@ Bead with `metadata.matters_triage.targets`, commit the change and submit it
 with its acceptance test:
 
 ```sh
-matters-beads submit "$id" --commit "$sha" --test "$acceptance_test"
+matters-beads submit "$id" --base "$before_work" --commit "$sha" --test "$acceptance_test"
 ```
 
 Implementers supply project-specific checks and any tools those checks need
 in the project being changed. The verifier closes the task only after tests
-pass and a fresh independent reviewer demonstrates the Bead criterion. A failed, unproven or unavailable review leaves it open.
+pass, the independent reviewer verifies the Bead criterion, and documentation
+is accounted for. A justified no-edit decision is enough. Required changes
+stay open until checked and accepted by the owning project. Use
+`matters-beads docs-status --reconcile` before reading pending work.
 The triage coordinator reads `matters-beads pending` and verifies the linked
 conditions independently. See [the workflow](docs/beads-verification.md).

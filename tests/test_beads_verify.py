@@ -62,6 +62,7 @@ def test_real_beads_verifier(tmp_path, monkeypatch):
     counter = tmp_path / "count"
     source = repo / "feature.py"
     source.write_text("available = False\n")
+    (repo / "README.md").write_text("The example says before.\n")
     (repo / "accept.py").write_text("from feature import available\nassert available\n")
     # Repo-wide and criterion-specific checks verify different things.
     spec = {"path": str(repo), "checks": [[sys.executable, "-c",
@@ -126,7 +127,25 @@ def test_real_beads_verifier(tmp_path, monkeypatch):
     assert json.loads(cmd(*args, "--retry", ok=False))["state"] == "review_blocked"
     cmd("bd", "close", ident, ok=False)
     (bin_dir / "offline-codex").replace(fake)
-    cmd(*args, "--retry", ok=False)  # Approval now exists, but an independent release gate blocks closure.
+    (bin_dir / "docs-hold").touch()
+    undecided = json.loads(cmd(*args, "--retry", ok=False))
+    assert undecided["state"] == "docs_cannot_decide"
+    assert show(ident)["status"] == verify.AWAITING
+    (bin_dir / "docs-hold").unlink()
+    waiting = json.loads(
+        cmd(*cli, "resume", ident, "--retry", "--docs-note", "Inspect the local README", ok=False)
+    )
+    assert waiting["state"] == "docs_needs_acceptance"
+    draft = waiting["documentation"]["draft"]
+    assert draft["files"] == ["README.md"]
+    assert "before" in (repo / "README.md").read_text()
+    assert "after" in cmd("git", "show", draft["ref"] + ":README.md", cwd=repo)
+    assert json.loads(cmd(*cli, "docs-status", "--reconcile"))[0]["draft"] == draft
+    cmd("bd", "close", ident, ok=False)
+    cmd("git", "merge", "--ff-only", draft["ref"], cwd=repo)
+    cmd("git", "branch", "-d", draft["ref"].removeprefix("refs/heads/"), cwd=repo)
+    cmd(*cli, "resume", ident, ok=False)  # Other release gate still holds.
+
     cmd("bd", "comments", "add", ident, "Repeat update")
     cmd(*cli, "resume", ident, ok=False)
     job = verify.read(path.parent.parent / "current.json")
@@ -135,6 +154,9 @@ def test_real_beads_verifier(tmp_path, monkeypatch):
     cmd("bd", "gate", "resolve", gate)
     success = json.loads(cmd(*cli, "resume", ident))
     assert success["state"] == "closed" and success["targets"] == [target]
+    assert success["documentation"]["status"] == "accepted"
+    assert success["documentation"]["accepted"] == draft["commit"]
+    assert json.loads(cmd(*cli,"docs-status"))==[]
     assert success["review"]["report"]["bead"]["verdict"] == "met"
     assert success["review"]["report"]["conditions"][0]["verdict"] == "unproven"
     assert len(list(path.parent.glob("review-*/verdict.json"))) == 2
@@ -145,7 +167,7 @@ def test_real_beads_verifier(tmp_path, monkeypatch):
     checkpoint = dict(success, state="passed")
     verify.put(path, checkpoint)
     assert json.loads(cmd(*cli, "resume", ident)) == success
-    assert json.loads(cmd(*args)) == success
+    assert json.loads(cmd(*args,"--commit",success["commit"])) == success
     assert counter.read_text().splitlines() == ["run", "run"]
     assert success["graph_at_closure"][0]["condition_met"] is False
     assert graph.read_bytes() == before

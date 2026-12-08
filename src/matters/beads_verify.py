@@ -14,7 +14,7 @@ import tempfile
 import time
 from xml.etree import ElementTree
 
-from matters import condition_review
+from matters import condition_review, documentation
 
 AWAITING = "awaiting_verification"
 FILENAME = "beads-verification.json"
@@ -80,6 +80,7 @@ def install(root):
         if Path(run(["git", "-C", str(repo), "rev-parse", "--show-toplevel"])).resolve() != repo:
             raise ValueError(f"{name} must name a Git repository root")
         spec["path"] = str(repo)
+        spec["documentation"] = documentation.enroll(root, spec)
         checks = spec["checks"]
         acceptance = spec.get("acceptance_check")
         if (not isinstance(checks, list) or not checks or not isinstance(acceptance, list)
@@ -158,16 +159,22 @@ def register(root, args):
     with lock(directory):
         issue = bd(root, "show", args.id)[0]
         binding = bindings(issue)
-        details = dict(id=args.id, repo=name, commit=sha, tests=sorted(set(map(test_selector, args.test))),
-                       spec=spec, reviewer_version=condition_review.VERSION, **binding)
-        key = hashlib.sha256(json.dumps(details, sort_keys=True).encode()).hexdigest()
         pointer = directory / "current.json"
-        current = read(pointer) if pointer.exists() else None
+        earlier = read(pointer) if pointer.exists() else None
+        if "documentation" not in spec:
+            raise ValueError("Run matters-beads install to load documentation settings")
+        base = documentation.base_for(spec["path"],sha,getattr(args,"base",None),earlier)
+        details = dict(id=args.id, repo=name, commit=sha, tests=sorted(set(map(test_selector, args.test))),
+                       spec=spec, base=base, docs_version=documentation.VERSION, reviewer_version=condition_review.VERSION, **binding)
+        key = hashlib.sha256(json.dumps(details, sort_keys=True).encode()).hexdigest()
+        current = earlier
         path = directory / key / "result.json"
         if current and current["key"] == key and path.exists():
             previous = read(path)["state"]
             if previous == "closed" and issue["status"] != "closed":
                 raise ValueError("This Bead was reopened. Submit a new revision or revised acceptance binding.")
+            if previous in documentation.STOP:
+                return key
             if previous in REVIEW_STOPS and args.retry:
                 saved = read(path)
                 saved.pop("review", None)
@@ -236,7 +243,7 @@ def execute(job, log):
                 check_junit(report)
 
 
-def verify(root, ident, expected=None):
+def verify(root, ident, expected=None, *, retry_docs=False, docs_note=None):
     directory = issue_dir(root, ident)
     job = read(directory / "current.json")
     key = job["key"]
@@ -247,6 +254,18 @@ def verify(root, ident, expected=None):
     # Serialize identical submissions. A newer commit may register while tests run.
     with lock(attempt):
         outcome = read(path) if path.exists() else {}
+        if docs_note is not None:
+            if not retry_docs or outcome.get("state") not in {"docs_cannot_decide", "docs_blocked"}:
+                raise ValueError("Use --docs-note with resume --retry for a blocked documentation decision")
+            note = docs_note.strip()
+            if not note or len(note) > 4000:
+                raise ValueError("Supply a nonempty documentation note of up to 4000 characters")
+            file = attempt / "documentation" / "owner-notes.json"
+            notes = read(file) if file.exists() else []
+            if note not in notes:
+                put(file, [*notes, note])
+        if outcome.get("state") in {"docs_cannot_decide", "docs_blocked"} and not retry_docs:
+            return outcome
         if outcome.get("state") in REVIEW_STOPS | {"failed", "closed"}:
             return outcome
         issue = bd(root, "show", ident)[0]
@@ -291,9 +310,56 @@ def verify(root, ident, expected=None):
                     run(["bd", "-C", str(root), "comments", "add", ident,
                          f"Independent review of {job['commit']}: {outcome['state']}. {finding}"])
                     return outcome
-        with lock(directory):
+        def current():
             if read(directory / "current.json")["key"] != key:
                 raise ValueError("Submission superseded during review")
+
+        current()
+        if job.get("docs_version") != documentation.VERSION:
+            raise ValueError("Resubmit this open Bead with its documentation baseline")
+        previous_state = outcome.get("state")
+        try:
+            condition_review.require_approval(job, outcome, attempt)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            outcome.update(state="review_blocked", review_error=str(exc))
+            put(path, outcome)
+            return outcome
+        try:
+            owner = job["spec"]["documentation"]["repo"]
+            with lock(state(root) / "docs-locks" / documentation.digest(owner)):
+                current()
+                outcome["state"], outcome["documentation"] = documentation.advance(
+                    root, job, outcome, attempt, current
+                )
+                outcome.pop("docs_error", None)
+                outcome.pop("docs_receipt_invalid", None)
+        except (ValueError, KeyError, TypeError, OSError, sp.TimeoutExpired) as exc:
+            current()
+            outcome.update(state="docs_blocked", docs_error=str(exc))
+        with lock(directory):
+            current()
+            put(path, outcome)
+            if outcome["state"] in documentation.STOP:
+                if previous_state != outcome["state"]:
+                    d = outcome.get("documentation", {})
+                    note = (
+                        outcome.get("docs_error")
+                        or d.get("next_step")
+                        or d.get("impact", {}).get("next_step")
+                        or d.get("reason")
+                    )
+                    run(
+                        [
+                            "bd",
+                            "-C",
+                            str(root),
+                            "comments",
+                            "add",
+                            ident,
+                            f"Documentation {outcome['state']}: {note}",
+                        ]
+                    )
+                return outcome
             return finish(root, ident, job, outcome, marker, path)
 
 
@@ -304,14 +370,23 @@ def finish(root, ident, job, outcome, marker, path):
         outcome.update(state="review_blocked", review_error=f"Approval evidence unavailable: {exc}")
         put(path, outcome)
         return outcome
+    try:
+        documentation.require(job, outcome, path.parent)
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        outcome.update(state="docs_blocked", docs_error=str(exc), docs_receipt_invalid=True)
+        put(path, outcome)
+        return outcome
     issue = bd(root, "show", ident)[0]
     if not matches(issue, job) or issue["status"] not in (AWAITING, "closed"):
         raise ValueError("Bead changed during verification; no closure authorised")
     if issue["status"] == "closed" and bd(root, "show", job["gate"])[0].get("close_reason") != marker:
         raise ValueError("Bead was closed outside verification")
     if issue["status"] == AWAITING:
-        reason = (f"Tests passed and independent reviewer approved {job['commit']}. "
-                  f"{outcome['review']['report']['bead']['finding']} Evidence: {outcome['review']['evidence']}")
+        reason = (
+            f"Tests passed and independent reviewer approved {job['commit']}. "
+            f"{outcome['review']['report']['bead']['finding']} Evidence: {outcome['review']['evidence']}. "
+            f"Documentation {outcome['documentation']['status']}: {outcome['documentation']['reason']}"
+        )
         # Store evidence before closing. A crash between bd and the local receipt may repeat the comment.
         if not outcome.get("evidence_recorded"):
             run(["bd", "-C", str(root), "comments", "add", ident, reason])
@@ -348,7 +423,7 @@ def event(root, ident, kind):
     if (issue.get("metadata") or {}).get("matters_verification") != job["key"]:
         return
     result = d / job["key"] / "result.json"
-    if result.exists() and read(result)["state"] in REVIEW_STOPS | {"closed", "failed"}:
+    if result.exists() and read(result)["state"] in REVIEW_STOPS | documentation.STOP | {"closed", "failed"}:
         return
     # The Beads hook has a short lifetime. Hand off to a separate process and release stdin.
     with (d / "worker.log").open("a") as out:
@@ -387,6 +462,34 @@ def review_context(root, targets):
     return views
 
 
+def docs_queue(root, *, reconcile=False):
+    """Report current documentation holds. Recheck accepted drafts without re-running code tests."""
+    for pointer in sorted(state(root).glob("issues/*/current.json")):
+        job = read(pointer)
+        path = pointer.parent / job["key"] / "result.json"
+        if not path.exists():
+            continue
+        result = read(path)
+        if result.get("state") not in documentation.STOP:
+            continue
+        if reconcile and result["state"] == "docs_needs_acceptance":
+            try:
+                result = verify(root, job["id"], expected=job["key"])
+            except (ValueError, OSError) as exc:
+                yield dict(id=job["id"], state="pending", reason=str(exc))
+                continue
+        d = result.get("documentation", {})
+        yield dict(
+            id=job["id"],
+            state=result["state"],
+            commit=job["commit"],
+            docs_repo=d.get("repo"),
+            reason=result.get("docs_error") or d.get("reason"),
+            next_step=d.get("next_step") or d.get("impact", {}).get("next_step"),
+            draft=d.get("draft"),
+        )
+
+
 def pending(root):
     for path in sorted(state(root).glob("issues/*/*/result.json")):
         result = read(path)
@@ -402,10 +505,20 @@ def main(argv=None):
     sub = cmds.add_parser("submit", help="Gate, verify and close a linked implementation Bead")
     sub.add_argument("id")
     sub.add_argument("--commit", default="HEAD")
+    sub.add_argument("--base", help="Revision before the first change for this Bead")
     sub.add_argument("--retry", action="store_true", help="Explicitly re-run a failed identical submission")
     sub.add_argument("--repo")
     sub.add_argument("--test", action="append", required=True, help="Acceptance test for the full Bead criterion")
-    cmds.add_parser("resume", help="Resume a registered submission").add_argument("id")
+    resume = cmds.add_parser("resume", help="Resume a registered submission and check docs acceptance")
+    resume.add_argument("id")
+    resume.add_argument(
+        "--retry", action="store_true", help="Revisit a blocked or undecided documentation review"
+    )
+    resume.add_argument(
+        "--docs-note", help="Point a blocked reviewer to evidence or clarify the reader's task"
+    )
+    ds = cmds.add_parser("docs-status", help="List documentation holds and local draft branches")
+    ds.add_argument("--reconcile",action="store_true",help="Check whether owning projects accepted pending drafts")
     cmds.add_parser("pending", help="List verified Beads whose target conditions need reconciliation")
     ack = cmds.add_parser("reviewed", help="Acknowledge the coordinator's condition review")
     ack.add_argument("id")
@@ -424,9 +537,11 @@ def main(argv=None):
         if args.action == "install":
             out = install(root)
         elif args.action == "submit":
-            out = verify(root, args.id, expected=register(root, args))
+            out = verify(root, args.id, expected=register(root, args), retry_docs=args.retry)
         elif args.action == "resume":
-            out = verify(root, args.id)
+            out = verify(root, args.id, retry_docs=args.retry, docs_note=args.docs_note)
+        elif args.action == "docs-status":
+            out=list(docs_queue(root,reconcile=args.reconcile))
         elif args.action == "pending":
             out = list(pending(root))
         else:
@@ -441,7 +556,7 @@ def main(argv=None):
                 out = {"commit": args.commit, "review": args.evidence}
                 put(path.with_name("reviewed.json"), out)
         print(json.dumps(out, indent=2))
-        return 1 if isinstance(out, dict) and out.get("state") in REVIEW_STOPS | {"failed"} else 0
+        return 1 if isinstance(out, dict) and out.get("state") in REVIEW_STOPS | documentation.STOP | {"failed"} else 0
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"matters-beads: {exc}", file=sys.stderr)
         return 1

@@ -244,7 +244,10 @@ against the current Matters condition.
 Participating software workspaces can [install the Beads verification hook](docs/beads-verification.md).
 It runs the repository and acceptance tests, asks an independent Codex reviewer
 to verify the submitted behavior, and returns a separate evidence-based verdict
-for each linked Matters condition. Only an approved Bead can close through this workflow.
+for each linked Matters condition. After code approval, a documentation reviewer checks what readers need. If the
+existing docs cover the change, it records why. If an edit is needed, a writer
+prepares it in the owning project. The Bead stays open until that project accepts
+the checked edit. The reviewer never publishes a website.
 
 ## Browser Graph UI
 

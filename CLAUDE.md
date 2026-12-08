@@ -68,3 +68,11 @@ _Add a brief overview of your project architecture_
 ## Conventions & Patterns
 
 _Add your project-specific conventions here_
+
+
+## Linked software Beads
+
+Follow the [submission and documentation workflow](docs/beads-verification.md).
+Record the revision before work begins. After the implementation passes review,
+the documentation reviewer decides whether readers need an edit. A required edit
+keeps the Bead open until the owning project accepts checked instructions.

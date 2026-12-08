@@ -119,12 +119,16 @@ and submit the specific tests that demonstrate its entire acceptance criterion.
 For example, from the workspace root:
 
 ```sh
-matters-beads submit "$id" --commit "$sha" --test tests/test_feature.py::test_customer_flow
+matters-beads submit "$id" --base "$before_work" --commit "$sha" --test tests/test_feature.py::test_customer_flow
 ```
 
 Submission attaches a blocking gate before changing the status to
-`awaiting_verification`. Passing tests start a fresh independent reviewer. Only a
-`met` Bead verdict with recorded evidence closes the Bead. The implementing project supplies any
+`awaiting_verification`. Passing tests start a fresh independent reviewer. A
+`met` Bead verdict with recorded evidence starts documentation review.
+The reviewer records a justified no-edit decision or identifies the needed
+edit for a documentation writer. Required edits keep the Bead open until
+the owning project accepts the checked changes. If a decision is uncertain,
+resolve the missing fact and use `matters-beads resume "$id" --retry`. The implementing project supplies any
 checks needed to observe its behavior. A failed, unproven or blocked
 review keeps the gate open. Use the submitted result
 or the Bead comment to find the test log. Submit a fixed commit after a
@@ -132,7 +136,7 @@ failure. Repeated updates reuse the same result. Use `--retry` only to repeat a
 failed identical submission, for example after fixing the local test environment.
 
 At the start of a tracked run, on resumption, and after software work returns,
-read `matters-beads pending` in the enrolled workspace. Each item includes
+run `matters-beads docs-status --reconcile`, then read `matters-beads pending` in the enrolled workspace. Each item includes
 the Bead criterion, tested commit, independent per-condition verdicts, observations, original bindings and a
 fresh view of the triggering nodes and outstanding prerequisites. Apply the
 normal condition verification and revision-checked marking rules above.

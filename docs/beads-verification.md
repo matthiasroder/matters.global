@@ -46,7 +46,8 @@ user and provides no security sandbox for third-party pull requests.
 
 ## Submit and verify
 
-1. Claim the Bead. Give it an observable acceptance criterion and its original
+1. Claim the Bead and record the commit before the first change (for example,
+   `before_work=$(git rev-parse HEAD)` in the implementing repository). Give it an observable acceptance criterion and its original
    [Matters condition bindings](../skills/matters-triage/references/beads-workflow.md#task-metadata).
 2. Commit the work in its code repository. Choose tests that establish the
    whole Bead criterion. If the criterion requires external evidence, retain
@@ -55,7 +56,7 @@ user and provides no security sandbox for third-party pull requests.
 3. From the Beads workspace, submit the commit and one or more test selectors.
 
 ```sh
-matters-beads submit "$id" --repo app --commit "$sha" \
+matters-beads submit "$id" --repo app --base "$before_work" --commit "$sha" \
   --test tests/test_checkout.py::test_receipt_after_payment
 ```
 
@@ -74,8 +75,8 @@ supplied by the implementing project. It cannot run arbitrary shell commands,
 write to Beads or change the graph. One session returns a verdict for the
 Bead and one for each linked condition. A failed or unproven Bead, unavailable
 reviewer, malformed verdict or missing evidence keeps the gate open.
-Only a matching `met` verdict backed by recorded observations allows the
-verifier to close the gate and Bead together. Other live blockers or open children
+A matching `met` verdict with recorded observations starts the documentation
+review. The verifier closes the gate and Bead together once that review is complete. Other live blockers or open children
 still prevent closure. A Beads operator with override authority can bypass a gate.
 
 ## Project-specific checks
@@ -97,6 +98,80 @@ passed. New work requires submitting its new commit. Repeated hook deliveries
 reuse completed test and review receipts. A receipt directory contains the
 review assignment, structured verdict and identified observations; interrupted
 reviews may need to be repeated.
+
+## Review documentation before closing
+
+Record the starting revision at claim time and pass it with `--base`. The
+reviewer sees the whole change, including earlier implementation commits and
+docs included by the implementer. When the base is omitted, the verifier can
+reuse the Bead's earlier range or use an unambiguous branch point. For an
+initial commit it compares with an empty tree. On a shared main branch pass
+the base explicitly. Already closed Beads retain their historical results.
+Resubmit open submissions from older installations with their original base.
+
+After code approval, a separate read-only reviewer receives the Bead, the
+independent observations, the verdict on each condition, and the project's docs.
+It records one of three decisions.
+
+1. **No edit needed.** Record the reason and cite existing coverage when it
+   applies. If the submission already changed documentation, validate the
+   submitted instructions and run the project's documentation checks.
+2. **Edit needed.** Identify the reader, their task, and the affected files.
+   A writer prepares targeted edits in an isolated copy of the docs repository.
+   The verifier runs the project checks, and a fresh reviewer verifies the
+   resulting instructions. A successful draft creates a local
+   `feature/docs-…` branch in the docs repository. The working tree and the
+   accepted branch stay untouched. Different Beads may reuse a draft after
+   checking it against their own requirements.
+3. **Cannot decide.** Record the missing information and who can resolve it.
+   The Bead stays open. After supplying the missing information or fixing
+   access, run `matters-beads resume "$id" --retry`. Add `--docs-note "See the
+operator guide, section Setup"` to point the reviewer to evidence. A note
+cannot override the checks. Changed enrollment
+   requires another install and submission. Code changes require a new
+   submission.
+
+The workspace enrollment chooses the repository that owns the instructions.
+This optional section goes inside a repository entry in `beads-verification.json`.
+
+```json
+"documentation": {
+  "repo": "../product-manual",
+  "paths": ["README.md", "guides"],
+  "accept_ref": "refs/remotes/origin/main",
+  "guidance": "The setup guide is for operators. Include the minimum supported version.",
+  "checks": [["{docs_repo}/.venv/bin/python", "tests/check_examples.py", "{code}"]]
+}
+```
+
+With no section, review uses the code repository, `README.md` and `docs/`,
+and no additional check commands. Set explicit paths for other locations.
+A path is a literal file or directory. The default accepted branch is the
+first available of `origin/HEAD`, local `main`, and local `master`. Set it
+explicitly for projects using another process. A remote-tracking ref reflects
+the last fetch in the owning checkout. The verifier does not fetch from a
+network, open pull requests, approve its own changes, or publish.
+
+Checks run in an isolated copy of the candidate documentation. `{code}` is
+an isolated checkout of the exact approved software revision. `{repo}` and
+`{docs_repo}` refer to the installed tools in the enrolled repositories.
+Implementers supply the project's build, link or executable-example checks
+as appropriate. Treat these commands and both repositories as trusted.
+The writer can edit ordinary non-executable prose files in the enrolled paths.
+MDX can contain executable code and is read-only for the writer. Executable
+sources and changes to a generator go through normal implementation
+review. A condition about a live deployment still needs deployment evidence.
+
+Use `matters-beads docs-status` to see open decisions and draft branches.
+Route a draft through the owning project's ordinary review or merge process.
+After acceptance, refresh the configured ref using that project's usual
+workflow. Run `matters-beads resume "$id"` or `matters-beads docs-status
+--reconcile` to check outstanding drafts. The same checked commit reuses its
+validation. A squash or an equivalent maintainer edit is checked against
+the accepted contents. A draft by itself cannot close a Bead. Failed checks,
+missing evidence, a changed submission or unresolved documentation keep it open.
+The local receipt records the code revision, the decision and evidence, and
+the accepted documentation revision when an edit was required.
 
 ## Return to Matters and recover
 

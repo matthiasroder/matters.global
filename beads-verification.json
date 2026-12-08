@@ -3,7 +3,12 @@
     "matters.global": {
       "path": ".",
       "checks": [["{repo}/.venv/bin/python", "-m", "pytest", "-q"]],
-      "acceptance_check": ["{repo}/.venv/bin/python", "-m", "pytest", "-q", "--junitxml={junit}", "{test}"]
+      "acceptance_check": ["{repo}/.venv/bin/python", "-m", "pytest", "-q", "--junitxml={junit}", "{test}"],
+      "documentation": {
+        "paths": ["README.md", "docs", "skills", "AGENTS.md", "CLAUDE.md"],
+        "accept_ref": "refs/remotes/origin/main",
+        "guidance": "Use the existing guide for the affected reader. Keep README concise and update skill instructions when the operator workflow changes."
+      }
     }
   }
 }

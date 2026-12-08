@@ -87,7 +87,7 @@ def process_group(args, **kw):
         p.wait()
 
 
-def cli_command(control, packet, output, schema, role):
+def cli_command(control, packet, output, schema, role, *, tools_script=TOOLS, enabled_tools=None):
     # Neutral cwd, no project/user tool configuration. No model-controlled shell.
     c = ["codex", "-a", "never", "exec", "--ephemeral", "--ignore-user-config",
          "--ignore-rules", "--sandbox", "read-only", "--skip-git-repo-check", "-C", str(control)]
@@ -96,9 +96,9 @@ def cli_command(control, packet, output, schema, role):
     for k, v in {"approval_policy": "never", "agents.enabled": False, "skills.include_instructions": False,
                  "web_search": "disabled", "developer_instructions": role,
                  "mcp_servers.review.command": sys.executable,
-                 "mcp_servers.review.args": ["-I", str(TOOLS), str(packet)],
+                 "mcp_servers.review.args": ["-I", str(tools_script), str(packet)],
                  "mcp_servers.review.required": True,
-                 "mcp_servers.review.enabled_tools": ["find_files", "inspect_source", "experiment"],
+                 "mcp_servers.review.enabled_tools": enabled_tools or ["find_files", "inspect_source", "experiment"],
                  "mcp_servers.review.default_tools_approval_mode": "approve",
                  "mcp_servers.review.startup_timeout_sec": 30}.items():
         c += ["-c", k + "=" + json.dumps(v)]

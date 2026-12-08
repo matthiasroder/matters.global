@@ -48,7 +48,7 @@ matters-beads = "matters.beads_verify:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-matters = ["condition-reviewer.toml", "web_assets/*", "web_assets/vendor/*"]
+matters = ["condition-reviewer.toml", "documentation-reviewer.toml", "documentation-writer.toml", "web_assets/*", "web_assets/vendor/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

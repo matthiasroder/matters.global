@@ -52,11 +52,11 @@ The skills are intentionally thin. Shared behavior belongs in `src/matters`, not
 
 ## Installing Matters
 
-```sh
-python -m pip install 'https://github.com/matthiasroder/matters.global/archive/refs/tags/v0.1.2.tar.gz'
-```
+Open Codex or Claude Code in your workspace and paste the request below.
 
-See the [local MCP guide](docs/local-mcp.md) to connect a client to your graphs.
+> Install Matters for me by following https://github.com/matthiasroder/matters.global/blob/main/INSTALL.md
+
+The [installation guide](INSTALL.md) installs the CLI on your computer and the two agent skills in your workspace. To connect an MCP client to your graphs, see the [local MCP guide](docs/local-mcp.md).
 
 ## Local Development
 

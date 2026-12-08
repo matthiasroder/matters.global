@@ -241,6 +241,10 @@ The local POSIX coordinator lock lets one agent own planning and graph updates
 while workers handle independent tasks. A closed task prompts verification
 against the current Matters condition.
 
+Participating software workspaces can [install the Beads verification hook](docs/beads-verification.md).
+It runs repository and Bead acceptance tests on the submitted commit before closure
+and returns evidence to the originating Matters condition.
+
 ## Browser Graph UI
 
 Run a local web UI to inspect and edit the real matters graph in a browser:

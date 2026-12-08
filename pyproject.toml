@@ -41,6 +41,7 @@ providers = [
 
 [project.scripts]
 matters = "matters.cli:main"
+matters-beads = "matters.beads_verify:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

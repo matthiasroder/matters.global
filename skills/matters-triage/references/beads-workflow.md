@@ -109,3 +109,37 @@ Persist evidence in Beads and the intended graph update in the journal **before*
 | Coordinator lock holder exited | Pause new work and writes, settle outstanding workers, then reacquire before resuming. Never remove a lock file to bypass ownership. |
 
 Keep retries bounded and record what new input or event permits another attempt. A task can be fully complete while its condition remains false; a condition can be true while its matter remains blocked. Report these states accurately.
+
+## Verification for software Beads
+
+A workspace can enroll in commit-based checks with `matters-beads install`.
+Keep the existing workflow for tasks that don't produce code. For a linked
+software Bead in an enrolled workspace, claim the issue, commit the work,
+and submit the specific tests that demonstrate its entire acceptance criterion.
+For example, from the workspace root:
+
+```sh
+matters-beads submit "$id" --commit "$sha" --test tests/test_feature.py::test_customer_flow
+```
+
+Submission attaches a blocking gate before changing the status to
+`awaiting_verification`. A successful submission records the evidence and
+closes the Bead. A failed one leaves the gate open. Use the submitted result
+or the Bead comment to find the test log. Submit a fixed commit after a
+failure. Repeated updates reuse the same result. Use `--retry` only to repeat a
+failed identical submission, for example after fixing the local test environment.
+
+At the start of a tracked run, on resumption, and after software work returns,
+read `matters-beads pending` in the enrolled workspace. Each item includes
+the Bead criterion, tested commit, test log, original condition bindings and a
+fresh view of the triggering nodes and outstanding prerequisites. Apply the
+normal condition verification and revision-checked marking rules above.
+For example, a passing integration test can leave a deployment condition
+outstanding. Record the actual conclusion, even when a condition stays open:
+
+```sh
+matters-beads reviewed "$id" --commit "$sha" --evidence "$condition_review"
+```
+
+This acknowledges the handoff. Only a separate, verified Matters mark changes
+condition truth. See [installation and recovery](https://github.com/matthiasroder/matters.global/blob/main/docs/beads-verification.md).

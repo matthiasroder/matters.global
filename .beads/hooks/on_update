@@ -1,0 +1,5 @@
+#!/bin/sh
+# Managed by matters-beads
+helper="$(dirname "$0")/../matters-verification/dispatch"
+[ -x "$helper" ] || exit 0
+exec "$helper" "$@"

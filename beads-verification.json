@@ -1,0 +1,9 @@
+{
+  "repositories": {
+    "matters.global": {
+      "path": ".",
+      "checks": [["{repo}/.venv/bin/python", "-m", "pytest", "-q"]],
+      "acceptance_check": ["{repo}/.venv/bin/python", "-m", "pytest", "-q", "--junitxml={junit}", "{test}"]
+    }
+  }
+}

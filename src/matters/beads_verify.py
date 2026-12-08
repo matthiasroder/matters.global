@@ -14,9 +14,12 @@ import tempfile
 import time
 from xml.etree import ElementTree
 
+from matters import condition_review
+
 AWAITING = "awaiting_verification"
 FILENAME = "beads-verification.json"
 SCRIPT = Path(__file__).resolve()
+REVIEW_STOPS = {"review_blocked", "review_failed", "review_unproven"}
 CHECK_ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\Z")
 
 
@@ -72,6 +75,7 @@ def install(root):
     if not config.get("repositories"):
         raise ValueError("Enroll at least one repository")
     for name, spec in config["repositories"].items():
+        condition_review.config_for(spec)
         repo = (root / spec["path"]).resolve()
         if Path(run(["git", "-C", str(repo), "rev-parse", "--show-toplevel"])).resolve() != repo:
             raise ValueError(f"{name} must name a Git repository root")
@@ -155,7 +159,8 @@ def register(root, args):
         issue = bd(root, "show", args.id)[0]
         binding = bindings(issue)
         details = dict(id=args.id, repo=name, commit=sha, tests=sorted(set(map(test_selector, args.test))),
-                       spec=spec, **binding)
+                       spec=spec, reviewer_version=condition_review.VERSION,
+                       surface=getattr(args, "surface", "auto"), **binding)
         key = hashlib.sha256(json.dumps(details, sort_keys=True).encode()).hexdigest()
         pointer = directory / "current.json"
         current = read(pointer) if pointer.exists() else None
@@ -164,6 +169,13 @@ def register(root, args):
             previous = read(path)["state"]
             if previous == "closed" and issue["status"] != "closed":
                 raise ValueError("This Bead was reopened. Submit a new revision or revised acceptance binding.")
+            if previous in REVIEW_STOPS and args.retry:
+                saved = read(path)
+                saved.pop("review", None)
+                saved.pop("review_error", None)
+                saved["state"] = "passed"
+                put(path, saved)
+                return key
             if previous == "failed" and args.retry:
                 path.rename(path.with_name(f"failed-{time.time_ns()}.json"))
             else:
@@ -171,7 +183,8 @@ def register(root, args):
         if issue["status"] not in ("in_progress", AWAITING):
             raise ValueError("Claim the Bead before submitting it for verification")
         gate = ensure_gate(root, args.id, current)
-        job = dict(details, gate=gate, key=key)
+        job = dict(details, gate=gate, key=key, title=issue.get("title",""),
+                   description=issue.get("description",""))
         put(pointer, job)
         run(["bd", "-C", str(root), "update", args.id, "--if-status", issue["status"],
              "--status", AWAITING, "--set-metadata", f"matters_verification={key}"])
@@ -235,7 +248,7 @@ def verify(root, ident, expected=None):
     # Serialize identical submissions. A newer commit may register while tests run.
     with lock(attempt):
         outcome = read(path) if path.exists() else {}
-        if outcome.get("state") in {"failed", "closed"}:
+        if outcome.get("state") in REVIEW_STOPS | {"failed", "closed"}:
             return outcome
         issue = bd(root, "show", ident)[0]
         if not matches(issue, job) or issue["status"] not in (AWAITING, "closed"):
@@ -258,20 +271,48 @@ def verify(root, ident, expected=None):
             outcome = dict(state="passed", id=ident, commit=job["commit"], log=str(log),
                            criterion=job["criterion"], targets=job["targets"], key=key, tests=job["tests"])
             put(path, outcome)
+        if read(directory / "current.json")["key"] != key:
+            raise ValueError("Submission superseded during verification")
+        if job.get("reviewer_version") != condition_review.VERSION:
+            raise ValueError("This open submission predates independent review. Submit it again.")
+        if not outcome.get("review"):
+            try:
+                contexts = review_context(root, job["targets"])
+                outcome["review"] = condition_review.independent_review(job, outcome, attempt, contexts)
+                verdict = outcome["review"]["report"]["bead"]["verdict"]
+                outcome["state"] = "passed" if verdict == "met" else "review_" + verdict
+            except (OSError, ValueError, ImportError, sp.TimeoutExpired) as exc:
+                outcome.update(state="review_blocked", review_error=str(exc))
+            with lock(directory):
+                if read(directory / "current.json")["key"] != key:
+                    raise ValueError("Submission superseded during review")
+                put(path, outcome)
+                if outcome["state"] != "passed":
+                    finding = outcome.get("review_error") or outcome["review"]["report"]["bead"]["finding"]
+                    run(["bd", "-C", str(root), "comments", "add", ident,
+                         f"Independent review of {job['commit']}: {outcome['state']}. {finding}"])
+                    return outcome
         with lock(directory):
             if read(directory / "current.json")["key"] != key:
-                raise ValueError("Submission superseded during verification")
+                raise ValueError("Submission superseded during review")
             return finish(root, ident, job, outcome, marker, path)
 
 
 def finish(root, ident, job, outcome, marker, path):
+    try:
+        condition_review.require_approval(job, outcome, path.parent)
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        outcome.update(state="review_blocked", review_error=f"Approval evidence unavailable: {exc}")
+        put(path, outcome)
+        return outcome
     issue = bd(root, "show", ident)[0]
     if not matches(issue, job) or issue["status"] not in (AWAITING, "closed"):
         raise ValueError("Bead changed during verification; no closure authorised")
     if issue["status"] == "closed" and bd(root, "show", job["gate"])[0].get("close_reason") != marker:
         raise ValueError("Bead was closed outside verification")
     if issue["status"] == AWAITING:
-        reason = f"Verified {job['commit']} against repository and acceptance tests. Evidence: {outcome['log']}"
+        reason = (f"Tests passed and independent reviewer approved {job['commit']}. "
+                  f"{outcome['review']['report']['bead']['finding']} Evidence: {outcome['review']['evidence']}")
         # Store evidence before closing. A crash between bd and the local receipt may repeat the comment.
         if not outcome.get("evidence_recorded"):
             run(["bd", "-C", str(root), "comments", "add", ident, reason])
@@ -308,7 +349,7 @@ def event(root, ident, kind):
     if (issue.get("metadata") or {}).get("matters_verification") != job["key"]:
         return
     result = d / job["key"] / "result.json"
-    if result.exists() and read(result)["state"] in {"closed", "failed"}:
+    if result.exists() and read(result)["state"] in REVIEW_STOPS | {"closed", "failed"}:
         return
     # The Beads hook has a short lifetime. Hand off to a separate process and release stdin.
     with (d / "worker.log").open("a") as out:
@@ -362,6 +403,8 @@ def main(argv=None):
     sub = cmds.add_parser("submit", help="Gate, verify and close a linked implementation Bead")
     sub.add_argument("id")
     sub.add_argument("--commit", default="HEAD")
+    sub.add_argument("--surface", choices=("auto","browser"), default="auto",
+                     help="Require a live browser observation for a browser submission")
     sub.add_argument("--retry", action="store_true", help="Explicitly re-run a failed identical submission")
     sub.add_argument("--repo")
     sub.add_argument("--test", action="append", required=True, help="Acceptance test for the full Bead criterion")
@@ -401,7 +444,7 @@ def main(argv=None):
                 out = {"commit": args.commit, "review": args.evidence}
                 put(path.with_name("reviewed.json"), out)
         print(json.dumps(out, indent=2))
-        return 1 if isinstance(out, dict) and out.get("state") == "failed" else 0
+        return 1 if isinstance(out, dict) and out.get("state") in REVIEW_STOPS | {"failed"} else 0
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"matters-beads: {exc}", file=sys.stderr)
         return 1

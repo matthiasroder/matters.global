@@ -8,8 +8,11 @@ Matters test suite.
 
 ## Enroll a workspace
 
-1. Install this version of the `matters-global` package and Beads 1.3.2.
-   The package supplies the `matters-beads` command. Use a POSIX host.
+1. Install this version of `matters-global[review]`, Beads 1.3.2, and an
+   authenticated Codex CLI supporting ephemeral exec, structured output and
+   isolated configuration (tested with 0.174.0). Install Chromium using
+   `python -m playwright install chromium` from the verifier environment.
+   The package supplies `matters-beads`. Use a POSIX host.
 2. In the workspace owning the `.beads` directory, define the trusted local
    repositories and test commands in `beads-verification.json`. Paths are
    relative to the workspace root or absolute. The default readable graph
@@ -64,10 +67,45 @@ the result, so a missed hook during submission cannot lose the job. A bare
 status change on an unregistered issue does not enroll it.
 
 The shared verifier runs the repository checks and the selected Bead tests.
-Duplicate updates to a submission reuse its receipt. A failure leaves the
-Bead and gate open. On success, the verifier records the evidence, then closes
-the gate and Bead in one transaction. Other live blockers or open children
+If they pass, a fresh Codex session reviews the task before it can close.
+It receives the submitted commit, task criterion, linked conditions and test
+summary. Its [role](../.codex/agents/condition-reviewer.toml) comes from the
+installed package. The session can inspect tracked source, choose enrolled
+experiments, and use Chromium on a disposable local preview. It has no shell
+tool, Beads writer, or graph writer. One session returns a verdict for the
+Bead and one for each linked condition. A failed or unproven Bead, unavailable
+reviewer, malformed verdict or missing evidence keeps the gate open.
+Only a matching `met` verdict backed by recorded observations allows the
+verifier to close the gate and Bead together. Other live blockers or open children
 still prevent closure. A Beads operator with override authority can bypass a gate.
+
+## Provide a reviewer experiment
+
+Set `review.preview` to a trusted command that serves the submitted checkout
+on `127.0.0.1:{port}` with disposable data. Set `review.experiments` to a map of
+names and command argument arrays for other reproducible observations. See
+the [working pilot configuration](../beads-verification.json). The coordinator
+launches the preview and removes it after review. Enroll a preview only when
+the application can run safely with disposable state. The browser restricts
+HTTP requests to the preview origin and blocks terminal routes and WebSockets.
+
+For a user journey, submit with `--surface browser` to require recorded
+browser evidence for a passing Bead. The reviewer may also choose the browser
+in the default `auto` mode. Configure optional `review.inputs` as a map of
+test data names to synthetic values. The value `{random}` generates a new
+value per review. The preview receives these as `REVIEW_FIXTURE_<NAME>`
+environment variables; the reviewer fills fields by name. Never configure a
+real user's account. Codex receives the task, selected source and observations
+needed for review. Configure this only for repositories authorized for Codex.
+
+`review_failed` means the observed behavior contradicted the Bead.
+`review_unproven` means the evidence was insufficient. `review_blocked`
+indicates an unavailable reviewer or invalid response. After correcting the
+cause, resubmit with `--retry` to repeat just the review if tests already
+passed. New work requires submitting its new commit. Repeated hook deliveries
+reuse completed test and review receipts. A receipt directory contains the
+review assignment, structured verdict and identified observations; interrupted
+reviews may need to be repeated.
 
 ## Return to Matters and recover
 
@@ -75,7 +113,9 @@ still prevent closure. A Beads operator with override authority can bypass a gat
 verification. It rereads enrolled graphs and includes every condition on the
 originating node and its unresolved prerequisites. An unavailable graph or a
 changed binding is flagged for review. The verifier never marks a condition
-from task closure. The triage coordinator evaluates the evidence, records any
+from task closure. An independent verdict of `met` for the Bead can coexist with an unproven
+Matter condition. The triage coordinator evaluates per-condition findings against
+the current graph, records any
 verified changes using the current graph revision, and acknowledges the
 review with `matters-beads reviewed "$id" --commit "$sha" --evidence "..."`.
 

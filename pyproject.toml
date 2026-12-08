@@ -21,6 +21,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+review = ["mcp>=1.30,<2", "playwright>=1.56,<2"]
 mcp = [
   "mcp>=1.30,<2",
 ]
@@ -47,7 +48,7 @@ matters-beads = "matters.beads_verify:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-matters = ["web_assets/*", "web_assets/vendor/*"]
+matters = ["condition-reviewer.toml", "web_assets/*", "web_assets/vendor/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

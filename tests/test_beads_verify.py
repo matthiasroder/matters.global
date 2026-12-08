@@ -36,6 +36,13 @@ def test_real_beads_verifier(tmp_path, monkeypatch):
                             XDG_CACHE_HOME=home / "cache", GIT_CONFIG_NOSYSTEM=1,
                             BD_NON_INTERACTIVE=1).items():
         monkeypatch.setenv(name, str(value))
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "codex"
+    fake.write_text("#!" + sys.executable + "\n" + (Path(__file__).parent /
+        "fixtures/condition_review/scripted_reviewer.py").read_text())
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ["PATH"])
     cli = [sys.executable, str(verify.SCRIPT), "--workspace", str(workspace)]
 
     def cmd(*args, cwd=workspace, ok=True, payload=None):
@@ -59,7 +66,8 @@ def test_real_beads_verifier(tmp_path, monkeypatch):
     # Repo-wide and criterion-specific checks verify different things.
     spec = {"path": str(repo), "checks": [[sys.executable, "-c",
         f"from pathlib import Path; Path({str(counter)!r}).open('a').write('run\\n')"]],
-        "acceptance_check": [sys.executable, "{test}"]}
+        "acceptance_check": [sys.executable, "{test}"],
+        "review": {"experiments": {"feature": [sys.executable, "accept.py"]}}}
     verify.put(workspace / verify.FILENAME, {"repositories": {"app": spec}, "graphs": [str(tmp_path / "graph.json")]})
     cmd("git", "add", ".", cwd=repo)
     cmd("git", "commit", "-qm", "red", cwd=repo)
@@ -99,13 +107,26 @@ def test_real_beads_verifier(tmp_path, monkeypatch):
     gate = json.loads(cmd("bd", "gate", "create", "--blocks", ident, "--type", "human",
                           "--title", "Independent release check", "--json"))["id"]
     cmd("git", "commit", "-qam", "green", cwd=repo)
+    (bin_dir / "hold").touch()
     key = verify.register(workspace, argparse.Namespace(id=ident, repo=None, commit="HEAD", test=["accept.py"], retry=False))
     path = verify.issue_dir(workspace, ident) / key / "result.json"
     deadline = time.monotonic() + 40
-    while time.monotonic() < deadline and not path.exists():
+    while time.monotonic() < deadline and (not path.exists() or verify.read(path)["state"] == "passed"):
         time.sleep(.1)
     assert path.exists(), "on_update did not wake the worker"
-    assert verify.read(path)["state"] == "passed"
+    assert verify.read(path)["state"] == "review_unproven"
+    assert show(ident)["status"] == verify.AWAITING
+    assert verify.read(path)["review"]["report"]["bead"]["verdict"] == "unproven"
+    cmd("bd", "close", ident, ok=False)
+    (bin_dir / "hold").unlink()
+    fake.rename(bin_dir / "offline-codex")
+    # Keep a deterministic unavailable executable ahead of any host Codex.
+    fake.write_text("#!/bin/sh\nexit 1\n")
+    fake.chmod(0o755)
+    assert json.loads(cmd(*args, "--retry", ok=False))["state"] == "review_blocked"
+    cmd("bd", "close", ident, ok=False)
+    (bin_dir / "offline-codex").replace(fake)
+    cmd(*args, "--retry", ok=False)  # Approval now exists, but an independent release gate blocks closure.
     cmd("bd", "comments", "add", ident, "Repeat update")
     cmd(*cli, "resume", ident, ok=False)
     job = verify.read(path.parent.parent / "current.json")
@@ -114,6 +135,9 @@ def test_real_beads_verifier(tmp_path, monkeypatch):
     cmd("bd", "gate", "resolve", gate)
     success = json.loads(cmd(*cli, "resume", ident))
     assert success["state"] == "closed" and success["targets"] == [target]
+    assert success["review"]["report"]["bead"]["verdict"] == "met"
+    assert success["review"]["report"]["conditions"][0]["verdict"] == "unproven"
+    assert len(list(path.parent.glob("review-*/verdict.json"))) == 2
     assert show(ident)["metadata"]["unrelated"] is True
     assert show(ident)["status"] == show(job["gate"])["status"] == "closed"
     # Simulate interruption after the atomic Beads update but before saving the

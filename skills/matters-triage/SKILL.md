@@ -46,7 +46,7 @@ Reuse relevant evidence and artifacts before repeating work. Carry out the selec
 
 Reconcile incrementally as evidence becomes available; do not wait for the entire plan to finish. Under authorised execution, verified existing false conditions may be marked true without another approval round. This does not authorise changing criteria, dependencies or scope.
 
-1. Collect results and evidence. Verify the entire condition, including named actors, thresholds and approvals. Use demonstrated behaviour for operational claims and authoritative records for external facts. A linked task's closure triggers condition verification. In an enrolled software workspace, read `matters-beads pending` for the tested commit, evidence and exact target bindings.
+1. Collect results and evidence. Verify the entire condition, including named actors, thresholds and approvals. Use demonstrated behaviour for operational claims and authoritative records for external facts. A linked task's closure triggers condition verification. In an enrolled software workspace, read `matters-beads pending` for the tested commit, independent verdict on each condition, evidence and exact target bindings.
 2. Freshly read the exact target and relevant prerequisites at one revision. Revalidate that the evidence still applies to the current condition and, for tracked work, its task binding. Reassess changed wording, reordered or duplicate labels, deleted targets and changed prerequisite context. Defer ambiguous bindings.
 3. If already true, report the observation. For a tracked run, journal the intended update, evidence and checked revision before writing. Use the selected command route:
 

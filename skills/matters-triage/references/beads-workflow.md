@@ -123,15 +123,17 @@ matters-beads submit "$id" --commit "$sha" --test tests/test_feature.py::test_cu
 ```
 
 Submission attaches a blocking gate before changing the status to
-`awaiting_verification`. A successful submission records the evidence and
-closes the Bead. A failed one leaves the gate open. Use the submitted result
+`awaiting_verification`. Passing tests start a fresh independent reviewer. Only a
+`met` Bead verdict with recorded evidence closes the Bead. Use
+`--surface browser` for a website journey. A failed, unproven or blocked
+review keeps the gate open. Use the submitted result
 or the Bead comment to find the test log. Submit a fixed commit after a
 failure. Repeated updates reuse the same result. Use `--retry` only to repeat a
 failed identical submission, for example after fixing the local test environment.
 
 At the start of a tracked run, on resumption, and after software work returns,
 read `matters-beads pending` in the enrolled workspace. Each item includes
-the Bead criterion, tested commit, test log, original condition bindings and a
+the Bead criterion, tested commit, independent per-condition verdicts, observations, original bindings and a
 fresh view of the triggering nodes and outstanding prerequisites. Apply the
 normal condition verification and revision-checked marking rules above.
 For example, a passing integration test can leave a deployment condition

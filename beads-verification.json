@@ -2,8 +2,50 @@
   "repositories": {
     "matters.global": {
       "path": ".",
-      "checks": [["{repo}/.venv/bin/python", "-m", "pytest", "-q"]],
-      "acceptance_check": ["{repo}/.venv/bin/python", "-m", "pytest", "-q", "--junitxml={junit}", "{test}"]
+      "checks": [
+        [
+          "{repo}/.venv/bin/python",
+          "-m",
+          "pytest",
+          "-q"
+        ]
+      ],
+      "acceptance_check": [
+        "{repo}/.venv/bin/python",
+        "-m",
+        "pytest",
+        "-q",
+        "--junitxml={junit}",
+        "{test}"
+      ],
+      "review": {
+        "preview": [
+          "{repo}/.venv/bin/python",
+          "-m",
+          "matters.cli",
+          "web",
+          "--state",
+          "examples/matters.example.json",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "{port}",
+          "--no-open",
+          "--terminal-shell",
+          "/usr/bin/false"
+        ],
+        "experiments": {
+          "example-graph": [
+            "{repo}/.venv/bin/python",
+            "-m",
+            "matters.cli",
+            "unlock",
+            "--state",
+            "examples/matters.example.json",
+            "--json"
+          ]
+        }
+      }
     }
   }
 }

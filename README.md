@@ -242,8 +242,9 @@ while workers handle independent tasks. A closed task prompts verification
 against the current Matters condition.
 
 Participating software workspaces can [install the Beads verification hook](docs/beads-verification.md).
-It runs repository and Bead acceptance tests on the submitted commit before closure
-and returns evidence to the originating Matters condition.
+It runs the repository and acceptance tests, asks an independent Codex reviewer
+to verify the submitted behavior, and returns a separate evidence-based verdict
+for each linked Matters condition. Only an approved Bead can close through this workflow.
 
 ## Browser Graph UI
 

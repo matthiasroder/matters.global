@@ -80,7 +80,8 @@ with its acceptance test:
 matters-beads submit "$id" --commit "$sha" --test "$acceptance_test"
 ```
 
-Let the verifier close the task after the repository and acceptance checks
-pass. If checks fail, use the evidence on the Bead and submit the fix.
+For a browser journey, include `--surface browser`. The verifier closes the
+task only after tests pass and a fresh independent reviewer demonstrates the
+Bead criterion. A failed, unproven or unavailable review leaves it open.
 The triage coordinator reads `matters-beads pending` and verifies the linked
 conditions independently. See [the workflow](docs/beads-verification.md).

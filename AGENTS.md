@@ -69,3 +69,18 @@ bd prime                # Refresh Beads context
 - Run `bd prime` when Beads context is missing or stale.
 - Keep persistent project memory in Beads via `bd remember`; do not create ad hoc memory files.
 <!-- END BEADS CODEX SETUP -->
+
+## Submitting linked software Beads
+
+This workspace is enrolled in Matters verification. For a claimed software
+Bead with `metadata.matters_triage.targets`, commit the change and submit it
+with its acceptance test:
+
+```sh
+matters-beads submit "$id" --commit "$sha" --test "$acceptance_test"
+```
+
+Let the verifier close the task after the repository and acceptance checks
+pass. If checks fail, use the evidence on the Bead and submit the fix.
+The triage coordinator reads `matters-beads pending` and verifies the linked
+conditions independently. See [the workflow](docs/beads-verification.md).

@@ -7,13 +7,9 @@ import re
 from pathlib import Path
 import secrets
 import signal
-import socket
 import subprocess as sp
 import sys
 import tempfile
-import time
-from urllib.request import build_opener, ProxyHandler, HTTPRedirectHandler
-from urllib.error import URLError
 
 try:
     import tomllib
@@ -22,7 +18,7 @@ except ImportError:
 
 ROLE = Path(__file__).with_name("condition-reviewer.toml")
 TOOLS = Path(__file__).with_name("condition_review_tools.py")
-VERSION = 1
+VERSION = 2
 GRADES = ["met", "failed", "unproven"]
 
 
@@ -52,13 +48,10 @@ def validate(report, job, review_id, observations):
         if not item["finding"].strip() or any(i not in observations for i in ids):
             raise ValueError("Reviewer finding or observation reference is invalid")
         if item["verdict"] != "unproven" and not any(observations[i]["kind"] in {
-                "source", "experiment", "browser"} for i in ids):
+                "source", "experiment"} for i in ids):
             raise ValueError("Met/failed requires independent, recorded evidence")
         if item["verdict"] != "met" and not item["next_check"].strip():
             raise ValueError("An unmet criterion needs a concrete next check")
-    if job.get("surface") == "browser" and report["bead"]["verdict"] == "met":
-        if not any(observations[i]["kind"] == "browser" for i in report["bead"]["observations"]):
-            raise ValueError("Browser submission lacks a browser observation")
     return report
 
 
@@ -68,14 +61,11 @@ def config_for(spec):
         raise ValueError("review must be an object")
     def command(cmd):
         return isinstance(cmd, list) and bool(cmd) and all(isinstance(a, str) and a for a in cmd)
-    if "preview" in cfg and (not command(cfg["preview"]) or not any("{port}" in s for s in cfg["preview"])):
-        raise ValueError("review.preview must be an argument array containing {port}")
+    if set(cfg) - {"experiments"}:
+        raise ValueError("review supports only project-defined experiments")
     if not isinstance(cfg.get("experiments", {}), dict) or not all(
             command(c) for c in cfg.get("experiments", {}).values()):
         raise ValueError("review.experiments must map names to commands")
-    if not isinstance(cfg.get("inputs", {}), dict) or not all(
-            isinstance(k, str) and isinstance(v, str) for k, v in cfg.get("inputs", {}).items()):
-        raise ValueError("review.inputs must map names to disposable fixture values")
     return cfg
 
 
@@ -97,35 +87,6 @@ def process_group(args, **kw):
         p.wait()
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        return None
-
-
-@contextmanager
-def preview(cfg, checkout, env, repo):
-    if not cfg.get("preview"):
-        yield ""
-        return
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    url = f"http://127.0.0.1:{port}"
-    cmd = [s.replace("{port}", str(port)).replace("{repo}", repo) for s in cfg["preview"]]
-    with process_group(cmd, cwd=checkout, env=env, stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL) as p:
-        end = time.monotonic() + 20
-        opener = build_opener(ProxyHandler({}), NoRedirect())
-        while time.monotonic() < end and p.poll() is None:
-            try:
-                with opener.open(url, timeout=.5):
-                    break
-            except (OSError, URLError):
-                time.sleep(.15)
-        else:
-            raise ValueError("Disposable preview did not start")
-        yield url
-
-
 def cli_command(control, packet, output, schema, role):
     # Neutral cwd, no project/user tool configuration. No model-controlled shell.
     c = ["codex", "-a", "never", "exec", "--ephemeral", "--ignore-user-config",
@@ -137,7 +98,7 @@ def cli_command(control, packet, output, schema, role):
                  "mcp_servers.review.command": sys.executable,
                  "mcp_servers.review.args": ["-I", str(TOOLS), str(packet)],
                  "mcp_servers.review.required": True,
-                 "mcp_servers.review.enabled_tools": ["find_files","inspect_source","experiment","browser"],
+                 "mcp_servers.review.enabled_tools": ["find_files", "inspect_source", "experiment"],
                  "mcp_servers.review.default_tools_approval_mode": "approve",
                  "mcp_servers.review.startup_timeout_sec": 30}.items():
         c += ["-c", k + "=" + json.dumps(v)]
@@ -158,12 +119,9 @@ def independent_review(job, result, attempt, contexts):
         checkout, home, control = base / "source", base / "home", base / "control"
         home.mkdir()
         control.mkdir()
-        inputs = {k: (secrets.token_urlsafe(24) if v == "{random}" else v) for k,v in cfg.get("inputs", {}).items()}
         env = {"HOME": str(home), "PATH": os.environ.get("PATH", os.defpath), "TMPDIR": tmp,
                "CI": "1", "PYTHONNOUSERSITE": "1", "PYTHONPATH": str(checkout / "src"),
                "GIT_CONFIG_NOSYSTEM": "1"}
-        # Preview-specific fixtures never touch the user's account or settings.
-        env.update({"REVIEW_FIXTURE_" + k.upper(): v for k,v in inputs.items()})
         run(["git", "-c", "core.hooksPath=/dev/null", "clone", "--quiet", "--no-checkout",
              "--local", "--no-hardlinks", "--", repo, str(checkout)], env=env)
         run(["git", "-C", str(checkout), "-c", "core.hooksPath=/dev/null", "checkout", "--quiet",
@@ -177,41 +135,39 @@ def independent_review(job, result, attempt, contexts):
                 f.seek(max(0, test_log.stat().st_size - 24000))
                 counts = re.findall(r"\b\d+ (?:passed|failed|skipped|xfailed)\b", f.read().decode(errors="replace"))[-12:]
         key = job["key"]
-        with preview(cfg, checkout, env, repo) as url:
-            packet = base / "tools.json"
-            trace = receipt / "observations.jsonl"
-            put(packet, dict(checkout=str(checkout), trace=str(trace), preview=url, inputs=inputs,
-                             commands={k: [s.replace("{repo}", repo) for s in cmd]
-                                       for k, cmd in cfg.get("experiments", {}).items()}, environment=env))
-            request = dict(review_id=ident, key=key, commit=job["commit"], bead=job["id"],
-                           title=job.get("title", "")[:300], description=job.get("description", "")[:3000],
-                           last_commit_files=[f for f in changed.splitlines() if public_file(f)][:80],
-                           criterion=job["criterion"], surface=job.get("surface","auto"),
-                           targets=[dict(target=i, matter=t["matter_id"], condition=t["condition_label"],
-                                         role=t.get("role"), binding_needs_review="review_needed" in ctx)
-                                    for i,(t,ctx) in enumerate(zip(job["targets"],contexts))],
-                           automated_checks={"passed": True, "test_summary":counts, "acceptance_tests":job["tests"]},
-                           has_disposable_preview=bool(url), fixture_names=list(inputs),
-                           experiments=list(cfg.get("experiments", {})))
-            schema, out = base / "schema.json", base / "verdict.json"
-            put(receipt / "assignment.json", request)
-            put(schema, SCHEMA)
-            # Do not publish temporary paths, test values or the user's configuration to the model.
-            with (receipt / "runner.log").open("w") as log, process_group(
-                cli_command(control, packet, out, schema, role), cwd=control, stdin=sp.PIPE,
-                stdout=sp.DEVNULL, stderr=log, text=True,
-                env={k:os.environ[k] for k in ("PATH","HOME","CODEX_HOME","TMPDIR","LANG","USER") if k in os.environ}
-            ) as proc:
-                proc.communicate(json.dumps(request), timeout=600)
-                if proc.returncode or not out.is_file():
-                    raise ValueError(f"Independent reviewer unavailable. See {log.name}")
-            observations = {v["id"]: v for v in (json.loads(s) for s in trace.read_text().splitlines())} if trace.exists() else {}
-            report = validate(json.loads(out.read_text()), job, ident, observations)
-            for item in report["conditions"]:
-                if "review_needed" in contexts[item["target"]] and item["verdict"] == "met":
-                    raise ValueError("Cannot accept a met verdict for an unavailable or changed binding")
-            put(receipt / "verdict.json", report)
-            return dict(report=report, evidence=str(receipt), role_sha256=hashlib.sha256(role.encode()).hexdigest())
+        packet = base / "tools.json"
+        trace = receipt / "observations.jsonl"
+        put(packet, dict(checkout=str(checkout), trace=str(trace),
+                         commands={k: [s.replace("{repo}", repo) for s in cmd]
+                                   for k, cmd in cfg.get("experiments", {}).items()}, environment=env))
+        request = dict(review_id=ident, key=key, commit=job["commit"], bead=job["id"],
+                       title=job.get("title", "")[:300], description=job.get("description", "")[:3000],
+                       last_commit_files=[f for f in changed.splitlines() if public_file(f)][:80],
+                       criterion=job["criterion"],
+                       targets=[dict(target=i, matter=t["matter_id"], condition=t["condition_label"],
+                                     role=t.get("role"), binding_needs_review="review_needed" in ctx)
+                                for i,(t,ctx) in enumerate(zip(job["targets"],contexts))],
+                       automated_checks={"passed": True, "test_summary":counts, "acceptance_tests":job["tests"]},
+                       experiments=list(cfg.get("experiments", {})))
+        schema, out = base / "schema.json", base / "verdict.json"
+        put(receipt / "assignment.json", request)
+        put(schema, SCHEMA)
+        # Do not publish temporary paths or the user's configuration to the model.
+        with (receipt / "runner.log").open("w") as log, process_group(
+            cli_command(control, packet, out, schema, role), cwd=control, stdin=sp.PIPE,
+            stdout=sp.DEVNULL, stderr=log, text=True,
+            env={k:os.environ[k] for k in ("PATH","HOME","CODEX_HOME","TMPDIR","LANG","USER") if k in os.environ}
+        ) as proc:
+            proc.communicate(json.dumps(request), timeout=600)
+            if proc.returncode or not out.is_file():
+                raise ValueError(f"Independent reviewer unavailable. See {log.name}")
+        observations = {v["id"]: v for v in (json.loads(s) for s in trace.read_text().splitlines())} if trace.exists() else {}
+        report = validate(json.loads(out.read_text()), job, ident, observations)
+        for item in report["conditions"]:
+            if "review_needed" in contexts[item["target"]] and item["verdict"] == "met":
+                raise ValueError("Cannot accept a met verdict for an unavailable or changed binding")
+        put(receipt / "verdict.json", report)
+        return dict(report=report, evidence=str(receipt), role_sha256=hashlib.sha256(role.encode()).hexdigest())
 
 
 def require_approval(job, outcome, attempt):

@@ -124,8 +124,8 @@ matters-beads submit "$id" --commit "$sha" --test tests/test_feature.py::test_cu
 
 Submission attaches a blocking gate before changing the status to
 `awaiting_verification`. Passing tests start a fresh independent reviewer. Only a
-`met` Bead verdict with recorded evidence closes the Bead. Use
-`--surface browser` for a website journey. A failed, unproven or blocked
+`met` Bead verdict with recorded evidence closes the Bead. The implementing project supplies any
+checks needed to observe its behavior. A failed, unproven or blocked
 review keeps the gate open. Use the submitted result
 or the Bead comment to find the test log. Submit a fixed commit after a
 failure. Repeated updates reuse the same result. Use `--retry` only to repeat a

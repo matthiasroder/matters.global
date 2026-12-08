@@ -8,12 +8,12 @@ from matters.condition_review_tools import public_file
 
 
 def example():
-    job = dict(commit="0"*40, key="1"*64, targets=[{}, {}], surface="browser")
-    grade = dict(verdict="met", finding="Observed in a new browser session.", observations=["a"], next_check="")
+    job = dict(commit="0"*40, key="1"*64, targets=[{}, {}])
+    grade = dict(verdict="met", finding="The project check returned the expected total.", observations=["a"], next_check="")
     unknown = dict(verdict="unproven", finding="No live deployment tested.", observations=[], next_check="Check production.")
     report = dict(commit=job["commit"], key=job["key"], review_id="a"*24, bead=grade,
                   conditions=[dict(target=0, **grade), dict(target=1, **unknown)])
-    return job, report, {"a": {"kind":"browser"}}
+    return job, report, {"a": {"kind":"experiment"}}
 
 
 def test_complete_report_distinguishes_task_and_outcome():
@@ -22,7 +22,7 @@ def test_complete_report_distinguishes_task_and_outcome():
 
 
 @pytest.mark.parametrize("change", ["commit","key","review_id","missing","duplicate","evidence","invented",
-                                    "no_browser","missing_action","no_finding","wrong_grade"])
+                                    "listing_only","missing_action","no_finding","wrong_grade"])
 def test_invalid_report_is_rejected(change):
     j, rep, obs = example()
     rid = rep["review_id"]
@@ -36,8 +36,8 @@ def test_invalid_report_is_rejected(change):
         rep["bead"]["observations"] = []
     elif change == "invented":
         rep["conditions"][0]["observations"] = ["does-not-exist"]
-    elif change == "no_browser":
-        obs["a"]["kind"] = "source"
+    elif change == "listing_only":
+        obs["a"]["kind"] = "listing"
     elif change == "missing_action":
         rep["conditions"][1]["next_check"] = ""
     elif change == "no_finding":
@@ -73,48 +73,40 @@ def test_agent_role_in_repo_is_the_packaged_role():
     assert (checkout / ".codex/agents/condition-reviewer.toml").read_bytes() == r.ROLE.read_bytes()
 
 
-def test_reviewer_tools_can_verify_a_password_change_without_recording_passwords(tmp_path):
-    import asyncio
-    import os
-    import shutil
+def test_only_project_defined_experiments_can_run(tmp_path):
     import subprocess
     import sys
-    pytest.importorskip("playwright.async_api")
-    from playwright.sync_api import sync_playwright
-    with sync_playwright() as pw:
-        if not Path(pw.chromium.executable_path).exists():
-            pytest.skip("install Chromium to run the disposable browser test")
     from matters.condition_review_tools import ReviewTools
-    site = Path(__file__).parent / "fixtures/condition_review/password_site.py"
-    shutil.copy(site, tmp_path / "site.py")
-    subprocess.run(["git","init","-q"], cwd=tmp_path, check=True)
-    inputs = {"user":"fixture@example.invalid","old_password":"fixture-old-value","new_password":"fixture-new-value"}
-    env = {**os.environ, **{"REVIEW_FIXTURE_" + k.upper():v for k,v in inputs.items()}}
+
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "check.py").write_text("print(2 + 3)")
+    cmd = [sys.executable, "check.py"]
+    cfg = r.config_for({"review": {"experiments": {"totals": cmd}}})
     trace = tmp_path / "trace.jsonl"
-    async def verify_flow(t):
-        try:
-            async def fill(name, fixture):
-                return await t.browse("fill", name=name, fixture=fixture)
-            async def click(name):
-                return await t.browse("click", "button", name)
-            await t.browse("observe")
-            await fill("User","user")
-            await fill("Password","old_password")
-            assert "Account settings" in (await click("Sign in"))["observation"]
-            await fill("New password","new_password")
-            await click("Change password")
-            assert "Sign in" in (await t.browse("fresh_session"))["observation"]
-            await fill("User","user")
-            await fill("Password","new_password")
-            assert "Account settings" in (await click("Sign in"))["observation"]
-        finally:
-            await t.stop()
-    with r.preview({"preview":[sys.executable,"site.py","{port}"]},tmp_path,env,str(tmp_path)) as url:
-        t = ReviewTools({"checkout":str(tmp_path),"trace":str(trace),"preview":url,"inputs":inputs})
-        asyncio.run(verify_flow(t))
-    text = trace.read_text()
-    assert len(text.splitlines()) == 10
-    assert all(v not in text for v in inputs.values())
+    tools = ReviewTools({"checkout": str(tmp_path), "trace": str(trace),
+                         "commands": cfg["experiments"], "environment": {}})
+    with pytest.raises(ValueError, match="enrolled experiment"):
+        tools.experiment("unregistered")
+    assert not trace.exists()
+    result = tools.experiment("totals")
+    assert result["observation"].splitlines() == ["Exit 0", "5"]
+    assert json.loads(trace.read_text()) == result
+
+
+def test_default_enrollment_has_no_project_experiments():
+    config = json.loads((Path(__file__).resolve().parents[1] / "beads-verification.json").read_text())
+    assert r.config_for(config["repositories"]["matters.global"]) == {}
+
+
+def test_unknown_review_configuration_requires_reenrollment():
+    with pytest.raises(ValueError, match="only project-defined experiments"):
+        r.config_for({"review": {"obsolete_option": ["unexpected"]}})
+
+
+def test_reviewer_declares_only_source_and_project_check_tools(tmp_path):
+    cmd = r.cli_command(tmp_path, tmp_path / "packet", tmp_path / "out", tmp_path / "schema", "review")
+    names = next(arg.split("=", 1)[1] for arg in cmd if arg.startswith("mcp_servers.review.enabled_tools="))
+    assert json.loads(names) == ["find_files", "inspect_source", "experiment"]
 
 
 def test_submission_superseded_during_review_cannot_close(tmp_path, monkeypatch):

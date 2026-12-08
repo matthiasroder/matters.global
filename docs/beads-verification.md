@@ -2,7 +2,7 @@
 
 Install once in each Beads workspace that should use this workflow. A central
 workspace can track several code repositories. A repository that only supplies
-code needs its usual tests and no Beads hook. The pilot configuration in
+code needs its usual tests and no Beads hook. The configuration in
 [`beads-verification.json`](../beads-verification.json) uses the existing
 Matters test suite.
 
@@ -10,8 +10,7 @@ Matters test suite.
 
 1. Install this version of `matters-global[review]`, Beads 1.3.2, and an
    authenticated Codex CLI supporting ephemeral exec, structured output and
-   isolated configuration (tested with 0.174.0). Install Chromium using
-   `python -m playwright install chromium` from the verifier environment.
+   isolated configuration (tested with 0.174.0).
    The package supplies `matters-beads`. Use a POSIX host.
 2. In the workspace owning the `.beads` directory, define the trusted local
    repositories and test commands in `beads-verification.json`. Paths are
@@ -40,7 +39,7 @@ Commands are argument arrays. Each runs in a disposable local clone at the
 submitted commit, with a temporary home and a limited environment. `{repo}`
 refers to the enrolled source checkout, for tools such as its virtualenv.
 Test code and input files should come from the disposable checkout. A check
-that produces JUnit XML can use `{junit}` as its report path. The pilot uses
+that produces JUnit XML can use `{junit}` as its report path. This repository uses
 this to reject empty and skipped acceptance tests. Enroll
 only trusted local projects and commits. This runs code as the current OS
 user and provides no security sandbox for third-party pull requests.
@@ -70,33 +69,25 @@ The shared verifier runs the repository checks and the selected Bead tests.
 If they pass, a fresh Codex session reviews the task before it can close.
 It receives the submitted commit, task criterion, linked conditions and test
 summary. Its [role](../.codex/agents/condition-reviewer.toml) comes from the
-installed package. The session can inspect tracked source, choose enrolled
-experiments, and use Chromium on a disposable local preview. It has no shell
-tool, Beads writer, or graph writer. One session returns a verdict for the
+installed package. The reviewer can inspect tracked source and run checks
+supplied by the implementing project. It cannot run arbitrary shell commands,
+write to Beads or change the graph. One session returns a verdict for the
 Bead and one for each linked condition. A failed or unproven Bead, unavailable
 reviewer, malformed verdict or missing evidence keeps the gate open.
 Only a matching `met` verdict backed by recorded observations allows the
 verifier to close the gate and Bead together. Other live blockers or open children
 still prevent closure. A Beads operator with override authority can bypass a gate.
 
-## Provide a reviewer experiment
+## Project-specific checks
 
-Set `review.preview` to a trusted command that serves the submitted checkout
-on `127.0.0.1:{port}` with disposable data. Set `review.experiments` to a map of
-names and command argument arrays for other reproducible observations. See
-the [working pilot configuration](../beads-verification.json). The coordinator
-launches the preview and removes it after review. Enroll a preview only when
-the application can run safely with disposable state. The browser restricts
-HTTP requests to the preview origin and blocks terminal routes and WebSockets.
-
-For a user journey, submit with `--surface browser` to require recorded
-browser evidence for a passing Bead. The reviewer may also choose the browser
-in the default `auto` mode. Configure optional `review.inputs` as a map of
-test data names to synthetic values. The value `{random}` generates a new
-value per review. The preview receives these as `REVIEW_FIXTURE_<NAME>`
-environment variables; the reviewer fills fields by name. Never configure a
-real user's account. Codex receives the task, selected source and observations
-needed for review. Configure this only for repositories authorized for Codex.
+The person implementing a change supplies any tools, test data and setup
+needed to demonstrate it in the affected project. To make a check available
+to the independent reviewer, list its command under `review.experiments` in
+that project's enrollment. Each entry maps a name to an argument array, for
+example `"totals": ["{repo}/.venv/bin/python", "tests/check_totals.py"]`.
+The reviewer can run that check in the submitted checkout and cite its output.
+When a condition requires an observation the project cannot provide, it stays
+unproven. Enroll only repositories whose code and output may be shared with Codex.
 
 `review_failed` means the observed behavior contradicted the Bead.
 `review_unproven` means the evidence was insufficient. `review_blocked`

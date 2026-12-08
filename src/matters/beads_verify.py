@@ -159,8 +159,7 @@ def register(root, args):
         issue = bd(root, "show", args.id)[0]
         binding = bindings(issue)
         details = dict(id=args.id, repo=name, commit=sha, tests=sorted(set(map(test_selector, args.test))),
-                       spec=spec, reviewer_version=condition_review.VERSION,
-                       surface=getattr(args, "surface", "auto"), **binding)
+                       spec=spec, reviewer_version=condition_review.VERSION, **binding)
         key = hashlib.sha256(json.dumps(details, sort_keys=True).encode()).hexdigest()
         pointer = directory / "current.json"
         current = read(pointer) if pointer.exists() else None
@@ -274,7 +273,7 @@ def verify(root, ident, expected=None):
         if read(directory / "current.json")["key"] != key:
             raise ValueError("Submission superseded during verification")
         if job.get("reviewer_version") != condition_review.VERSION:
-            raise ValueError("This open submission predates independent review. Submit it again.")
+            raise ValueError("The reviewer has changed. Resubmit this open Bead with the current configuration.")
         if not outcome.get("review"):
             try:
                 contexts = review_context(root, job["targets"])
@@ -403,8 +402,6 @@ def main(argv=None):
     sub = cmds.add_parser("submit", help="Gate, verify and close a linked implementation Bead")
     sub.add_argument("id")
     sub.add_argument("--commit", default="HEAD")
-    sub.add_argument("--surface", choices=("auto","browser"), default="auto",
-                     help="Require a live browser observation for a browser submission")
     sub.add_argument("--retry", action="store_true", help="Explicitly re-run a failed identical submission")
     sub.add_argument("--repo")
     sub.add_argument("--test", action="append", required=True, help="Acceptance test for the full Bead criterion")

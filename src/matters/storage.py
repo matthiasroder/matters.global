@@ -10,6 +10,8 @@ from .engine import as_condition_list, normalize_conditions, serialize_condition
 
 
 DEFAULT_STATE_PATH = Path.home() / ".local" / "share" / "matters" / "matters.json"
+PROJECT_MARKER = Path(".matters/project")
+PROJECT_STATE = Path(".matters/matters.json")
 
 
 def state_revision(matters, conditions, dependencies):
@@ -32,6 +34,12 @@ def resolve_state_path(path=None, cwd=None):
     if env_path:
         return Path(env_path).expanduser()
 
+    directory = Path(cwd).resolve() if cwd is not None else Path.cwd()
+    for root in (directory, *directory.parents):
+        if (root / PROJECT_MARKER).is_file():
+            return root / PROJECT_STATE
+        if (root / ".git").exists():
+            break
     return DEFAULT_STATE_PATH
 
 

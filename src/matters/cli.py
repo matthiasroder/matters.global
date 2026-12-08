@@ -70,6 +70,11 @@ def main(argv=None):
     subparsers.add_parser(
         "init", parents=[state_parent], help="Create a canonical empty state file."
     )
+    project_parser = subparsers.add_parser("project", help="Set up a Matters project.")
+    project_commands = project_parser.add_subparsers(dest="project_command", required=True)
+    project_init = project_commands.add_parser("init", help="Initialize a project folder.")
+    project_init.add_argument("directory", nargs="?", default=".", help="Project folder (default: current directory).")
+    project_init.add_argument("--no-code", action="store_true", help="Skip Git, source files and starter tests.")
     subparsers.add_parser(
         "state-path", parents=[state_parent], help="Print the resolved state path."
     )
@@ -492,6 +497,17 @@ def main(argv=None):
         extension.load()(subparsers)
 
     args = parser.parse_args(argv)
+    if args.command == "project":
+        from .project import init_project
+
+        if args.state:
+            parser.error("project init creates .matters/matters.json in the project directory")
+        try:
+            root = init_project(args.directory, code=not args.no_code)
+        except (RuleError, ValueError, OSError, SubprocessError) as error:
+            parser.error(str(error))
+        print(f"Initialized Matters project in {root}")
+        return 0
     if args.command == "pr":
         try:
             return matter_pr.cli(args)

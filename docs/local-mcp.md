@@ -19,7 +19,7 @@ python -m pip install -e '.[mcp]'
 To install the release with MCP support:
 
 ```sh
-python -m pip install 'matters-global[mcp] @ https://github.com/matthiasroder/matters.global/archive/refs/tags/v0.1.2.tar.gz'
+python -m pip install 'matters-global[mcp] @ https://github.com/matthiasroder/matters.global/archive/refs/tags/v0.2.0.tar.gz'
 ```
 Core Matters remains usable without this extra. The current local package uses
 POSIX file locks and terminal facilities; this release does not add native
@@ -61,9 +61,9 @@ Aliases are scoped to the configured connection; they are not global IDs or
 credentials. An alias starts with a letter or digit, followed by letters,
 digits, underscores, dots or hyphens, and is at most 128 characters long.
 
-Without `--state` or `--graph`, normal CLI path selection applies:
-`MATTERS_STATE`, then `~/.local/share/matters/matters.json`. The selected file
-must still exist. Repository-local graph files are not automatically selected.
+Without `--state` or `--graph`, the server uses `MATTERS_STATE`, the initialized
+project containing its working directory, or `~/.local/share/matters/matters.json`,
+in that order. The selected file must exist.
 
 ## Connect Codex or another local client
 

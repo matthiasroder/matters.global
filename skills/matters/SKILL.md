@@ -134,8 +134,7 @@ When the user asks about or mentions a matter in a matter-management context:
 1. Resolve the state file, then pass it to every command.
    - Use the path the user gave, if any, as `--state <path>` on every command.
    - Otherwise the CLI uses the `MATTERS_STATE` environment variable, if set.
-   - Otherwise the CLI uses `~/.local/share/matters/matters.json`.
-   - There is no project-local default. A project-local file such as `.matters/matters.json` is used only when it is passed explicitly, so pass `--state <path>` on every read and every write when the user wants one.
+   - Otherwise, inside a project initialized with `matters project init`, the CLI selects the nearest marked project's `.matters/matters.json` within the current Git boundary. Outside such a project it uses `~/.local/share/matters/matters.json`.
    - Run `matters state-path [--state <path>]` when the resolution is in doubt; it prints the path the CLI will actually use.
 
 2. Read the current state with the CLI, not by opening the file.

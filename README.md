@@ -58,6 +58,22 @@ Open Codex or Claude Code in your workspace and paste the request below.
 
 The [installation guide](INSTALL.md) installs the CLI on your computer and the two agent skills in your workspace. To connect an MCP client to your graphs, see the [local MCP guide](docs/local-mcp.md).
 
+## Start a project
+
+Create a code project with a local Git repository, a `src/` directory and a starter test.
+
+```sh
+matters project init conference-app
+cd conference-app
+matters create 'launch the app (attendees can view the schedule)'
+python3 -m unittest discover -s tests
+```
+
+For a general project, use `matters project init conference --no-code`. Both
+forms create a project brief in `README.md` and an empty graph in
+`.matters/matters.json`. Omit the directory to initialize the current folder.
+Existing files and Git history are preserved. Git setup is local to your machine.
+
 ## Local Development
 
 ```sh
@@ -92,15 +108,13 @@ matters web --state examples/matters.example.json
 
 The graph shipped in this repository, [`.matters/matters.json`](.matters/matters.json), is intentionally empty. Keep personal Matters and other projects’ work in their own graph files.
 
-Runtime state should live outside installed skill directories. By default,
-`matters` uses `~/.local/share/matters/matters.json`. Override that with:
-
-- an explicit `--state` path
-- the `MATTERS_STATE` environment variable
-
-Project-local files such as `.matters/matters.json` are supported when selected
-explicitly with `--state` or `MATTERS_STATE`; they are not auto-selected by
-default.
+An explicit `--state` path takes precedence, followed by `MATTERS_STATE`.
+Otherwise, from an initialized project or one of its subdirectories, Matters
+uses the project's graph. It looks for the nearest `.matters/project` marker,
+stopping at the Git repository root. Everywhere else it uses
+`~/.local/share/matters/matters.json`. Run `matters state-path` to see which
+file a command will use. For an older project, run `matters project init` with
+the desired options to adopt its existing graph.
 
 ## Creating Matters
 

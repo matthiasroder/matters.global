@@ -144,12 +144,21 @@ def main(argv=None):
 
     follow_parser = subparsers.add_parser(
         "follow", parents=[state_parent],
-        help="Start Codex with a Stop hook for a target matter.",
+        help="Follow a target or graph in the current Codex chat or a launched CLI session.",
     )
-    follow_parser.add_argument("matter", help="Target matter id.")
+    follow_parser.add_argument("matter", nargs="?", help="Target matter id and its prerequisites.")
+    follow_parser.add_argument("--all", action="store_true", help="Follow the entire selected graph.")
+    follow_mode = follow_parser.add_mutually_exclusive_group()
+    follow_mode.add_argument("--attach", action="store_true", help="Attach to the current Codex chat.")
+    follow_mode.add_argument("--launch", action="store_true", help="Launch a separate Codex CLI session.")
+    follow_parser.add_argument("--session-id", help="Explicit current Codex session id.")
+    follow_parser.add_argument("--directory", help="Workspace that owns this chat's project hooks.")
+    follow_control = follow_parser.add_mutually_exclusive_group()
+    follow_control.add_argument("--status", action="store_true", help="Show this session's follow state.")
+    follow_control.add_argument("--detach", action="store_true", help="Stop or pause this session's follow run.")
     follow_parser.add_argument(
-        "--max-continuations", type=int, default=12,
-        help="Maximum hook continuations during the session (default: %(default)s).",
+        "--max-continuations", type=int, default=None,
+        help="Explicit continuation limit; the default is unlimited.",
     )
     subparsers.add_parser("codex-stop", help="Handle a Codex Stop event on stdin.")
 
@@ -600,10 +609,13 @@ def main(argv=None):
         if args.command == "codex-stop":
             stop()
             return 0
-        if args.max_continuations < 1:
+        if args.max_continuations is not None and args.max_continuations < 1:
             parser.error("--max-continuations must be at least 1")
         try:
-            return follow(args.matter, args.state, args.max_continuations)
+            return follow(args.matter, args.state, args.max_continuations,
+                          attach=args.attach, launch=args.launch, session_id=args.session_id,
+                          directory=args.directory, all_matters=args.all,
+                          status=args.status, detach=args.detach)
         except (RuleError, OSError, ValueError) as error:
             parser.error(str(error))
 

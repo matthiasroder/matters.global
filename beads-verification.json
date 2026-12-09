@@ -7,7 +7,8 @@
       "review": {
         "experiments": {
           "follow_lifecycle": ["{repo}/.venv/bin/python", "-m", "pytest", "-q", "tests/test_codex_stop.py"],
-          "follow_hook_installation": ["{repo}/.venv/bin/python", "-m", "pytest", "-q", "tests/test_codex_hooks.py", "tests/test_project.py"]
+          "follow_hook_installation": ["{repo}/.venv/bin/python", "-m", "pytest", "-q", "tests/test_codex_hooks.py", "tests/test_project.py"],
+          "review_observation_ids": ["{repo}/.venv/bin/python", "-m", "pytest", "-q", "tests/test_condition_review.py"]
         }
       },
       "documentation": {
@@ -15,7 +16,7 @@
         "accept_ref": "refs/remotes/origin/main",
         "use_matter_branch": true,
         "guidance": "Use the existing guide for the affected reader. Keep README concise and update skill instructions when the operator workflow changes. Inspect README and the triage skill as documentation; distinguish configured hooks and protocol tests from hook trust and execution in the live Codex client.",
-        "checks": [["{repo}/.venv/bin/python", "-m", "pytest", "-q", "tests/test_codex_stop.py", "tests/test_codex_hooks.py"]]
+        "checks": [["{repo}/.venv/bin/python", "-m", "pytest", "-q", "tests/test_codex_stop.py", "tests/test_codex_hooks.py", "tests/test_condition_review.py"]]
       }
     }
   }

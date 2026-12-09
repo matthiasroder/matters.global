@@ -18,6 +18,11 @@ what must be true for success, and what can advance next.
   authorization, and persistence, [Matters coach](skills/matters-coach/SKILL.md)
   for planning, and [Matters triage](skills/matters-triage/SKILL.md) for execution.
   Read and write the graph through the `matters` CLI, never by editing its JSON.
+- Codex execution triage always uses `matters follow`, preferably attached to
+  the current chat. Verify the selected graph and scope before work; missing
+  follow setup is a blocker, not a reason to fall back to direct execution.
+  Continue useful preparation on blocked Matters and detach on a user stop or
+  pause. Read-only reviews and planning do not activate execution.
 - Confirm the selected graph with `matters state-path`; pass `--state <path>` on
   every command when targeting a specific graph. This repository's
   [`.matters/matters.json`](.matters/matters.json) is intentionally empty. Keep

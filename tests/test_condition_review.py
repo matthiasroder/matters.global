@@ -93,9 +93,18 @@ def test_only_project_defined_experiments_can_run(tmp_path):
     assert json.loads(trace.read_text()) == result
 
 
-def test_default_enrollment_has_no_project_experiments():
-    config = json.loads((Path(__file__).resolve().parents[1] / "beads-verification.json").read_text())
-    assert r.config_for(config["repositories"]["matters.global"]) == {}
+def test_repository_enrollment_has_runnable_project_experiments():
+    root = Path(__file__).resolve().parents[1]
+    config = json.loads((root / "beads-verification.json").read_text())
+    experiments = r.config_for(config["repositories"]["matters.global"])["experiments"]
+    assert experiments
+    for command in experiments.values():
+        assert command[1:4] == ["-m", "pytest", "-q"]
+        assert command[4:]
+        for selector in command[4:]:
+            path = root / selector.split("::", 1)[0]
+            assert path.is_file(), selector
+            assert path.resolve().is_relative_to(root)
 
 
 def test_unknown_review_configuration_requires_reenrollment():

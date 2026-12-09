@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matters-global"
-version = "0.2.0"
+version = "0.3.0"
 description = "Engine and agent skill support for working with matters, conditions, dependencies, universe, frontier, and horizon."
 requires-python = ">=3.10"
 readme = "README.md"
@@ -14,9 +14,11 @@ authors = [
 ]
 dependencies = [
   "jsonschema>=4.20",
+  "mcp>=1.30,<2",
   "numpy>=1.24",
   "model2vec>=0.3",
   "platformdirs>=4.0",
+  "pytest>=9",
   "tomli>=2.0; python_version < '3.11'",
 ]
 
@@ -46,9 +48,15 @@ matters-beads = "matters.beads_verify:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+namespaces = false
 
 [tool.setuptools.package-data]
-matters = ["condition-reviewer.toml", "documentation-reviewer.toml", "documentation-writer.toml", "web_assets/*", "web_assets/vendor/*"]
+matters = [
+  "condition-reviewer.toml", "documentation-reviewer.toml", "documentation-writer.toml",
+  "web_assets/*", "web_assets/vendor/*",
+  "project_skills/*/SKILL.md", "project_skills/*/references/*.md",
+  "project_skills/*/agents/*.yaml", "project_skills/*/scripts/*.py",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

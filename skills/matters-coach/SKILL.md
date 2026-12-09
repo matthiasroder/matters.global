@@ -7,7 +7,7 @@ description: >-
 
 # matters coach
 
-Read the `matters` skill before doing anything else. In this repository it is `skills/matters/SKILL.md`. It owns the graph model, every read and write, the one-yes batch, and what may be persisted. This skill does not restate those rules. The next section is only the words used to show a batch. When a step here changes the graph, follow the matters skill. If the two files disagree on a write, follow the matters skill.
+Read the `matters` skill before doing anything else. It is installed alongside this skill at [../matters/SKILL.md](../matters/SKILL.md). It owns the graph model, every read and write, the one-yes batch, and what may be persisted. This skill does not restate those rules. The next section is only the words used to show a batch. When a step here changes the graph, follow the matters skill. If the two files disagree on a write, follow the matters skill.
 
 Help one person turn goals into a matters graph and choose a next step. The `matters` CLI is the only way to read or change the graph.
 

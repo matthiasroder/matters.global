@@ -1,6 +1,8 @@
 # Verify a Bead before closing it
 
-Install once in each Beads workspace that should use this workflow. A central
+`matters project init` enrolls code projects automatically. It installs the
+Beads update hook and writes a starter pytest configuration. For an existing
+Beads workspace you can also enroll it manually. A central
 workspace can track several code repositories. A repository that only supplies
 code needs its usual tests and no Beads hook. The configuration in
 [`beads-verification.json`](../beads-verification.json) uses the existing
@@ -8,7 +10,7 @@ Matters test suite.
 
 ## Enroll a workspace
 
-1. Install this version of `matters-global[review]`, Beads 1.3.2, and an
+1. Install this version of `matters-global`, Beads 1.3.2, and an
    authenticated Codex CLI supporting ephemeral exec, structured output and
    isolated configuration (tested with 0.174.0).
    The package supplies `matters-beads`. Use a POSIX host.
@@ -35,7 +37,8 @@ Matters test suite.
 }
 ```
 
-Commands are argument arrays. Each runs in a disposable local clone at the
+Commands are argument arrays. In repository and acceptance checks, `{python}`
+selects the verifier's Python interpreter, which includes pytest. Each runs in a disposable local clone at the
 submitted commit, with a temporary home and a limited environment. `{repo}`
 refers to the enrolled source checkout, for tools such as its virtualenv.
 Test code and input files should come from the disposable checkout. A check

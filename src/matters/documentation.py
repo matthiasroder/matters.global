@@ -111,13 +111,18 @@ def enroll(root, spec):
             except ValueError:
                 continue
         if not ref:
-            raise ValueError(
-                "Set documentation.accept_ref to the branch where this project accepts docs"
-            )
+            # A freshly initialized repository has a named branch before its
+            # first commit. A submission will resolve that ref to a real commit.
+            ref = git(repo, "symbolic-ref", "HEAD").decode().strip()
     if not ref.startswith(("refs/heads/", "refs/remotes/")):
         raise ValueError("documentation.accept_ref must be a branch or remote-tracking ref")
     git(repo, "check-ref-format", ref)
-    revision(repo, ref)
+    try:
+        revision(repo, ref)
+    except ValueError:
+        current = sp.run(["git", "-C", repo, "symbolic-ref", "-q", "HEAD"], capture_output=True, text=True)
+        if current.returncode or current.stdout.strip() != ref:
+            raise
     paths = cfg.get("paths", ["README.md", "docs"])
     if not isinstance(paths, list) or not paths or not all(safe(p) for p in paths):
         raise ValueError(

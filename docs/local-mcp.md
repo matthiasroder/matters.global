@@ -10,20 +10,10 @@ The client handles model access. Graph tools run without model credentials.
 
 ## Install and start
 
-From a checkout, install the optional MCP dependency in your environment:
-
-```sh
-python -m pip install -e '.[mcp]'
-```
-
-To install the release with MCP support:
-
-```sh
-python -m pip install 'matters-global[mcp] @ https://github.com/matthiasroder/matters.global/archive/refs/tags/v0.2.0.tar.gz'
-```
-Core Matters remains usable without this extra. The current local package uses
-POSIX file locks and terminal facilities; this release does not add native
-Windows support.
+Install Matters using the [README installation steps](../README.md#installing-matters).
+The package includes the MCP server used by the verifier. For development, run
+`python -m pip install -e .` in the checkout. The local package uses POSIX file
+locks and terminal facilities on macOS and Linux.
 
 Create a disposable copy of the repository example before trying writes:
 
@@ -205,7 +195,7 @@ Tool failures return MCP `isError: true` with structured error data, for example
 
 The SDK also rejects arguments that do not match a tool's input schema.
 Do not treat an error result as a successful graph update. Initialization
-problems, such as a missing MCP extra or missing configured graph, are reported
+problems, such as a missing dependency or configured graph, are reported
 on stderr and the server does not begin serving tools.
 
 ## Access boundary

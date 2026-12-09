@@ -72,9 +72,11 @@ def main(argv=None):
     )
     project_parser = subparsers.add_parser("project", help="Set up a Matters project.")
     project_commands = project_parser.add_subparsers(dest="project_command", required=True)
-    project_init = project_commands.add_parser("init", help="Initialize a project folder.")
+    project_init = project_commands.add_parser("init", help="Install a project graph, agent skills and Beads.",
+        description="Install a Matters graph and agent skills. Code projects also get Git, starter tests, "
+                    "Beads issue tracking and automatic verification of linked Beads.")
     project_init.add_argument("directory", nargs="?", default=".", help="Project folder (default: current directory).")
-    project_init.add_argument("--no-code", action="store_true", help="Skip Git, source files and starter tests.")
+    project_init.add_argument("--no-code", action="store_true", help="Install the graph, brief and Matters skills only.")
     subparsers.add_parser(
         "state-path", parents=[state_parent], help="Print the resolved state path."
     )
@@ -507,6 +509,9 @@ def main(argv=None):
         except (RuleError, ValueError, OSError, SubprocessError) as error:
             parser.error(str(error))
         print(f"Initialized Matters project in {root}")
+        print("Graph: .matters/matters.json\nSkills: .agents/skills/ (also available to Claude Code)")
+        if not args.no_code:
+            print("Beads: .beads/\nVerification: beads-verification.json (on_update hook installed)")
         return 0
     if args.command == "pr":
         try:
@@ -520,7 +525,7 @@ def main(argv=None):
         try:
             from .mcp_server import configured_graphs, run_mcp
         except ModuleNotFoundError:
-            parser.error("MCP support is optional; install matters-global[mcp] to use matters mcp")
+            parser.error("Missing MCP dependency. Reinstall matters-global[mcp] to restore it.")
         try:
             graphs = configured_graphs(
                 args.state, graph_id=args.graph_id, graph_specs=args.graph

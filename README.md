@@ -52,27 +52,103 @@ The skills are intentionally thin. Shared behavior belongs in `src/matters`, not
 
 ## Installing Matters
 
-Open Codex or Claude Code in your workspace and paste the request below.
+### 1. Install the command once per computer
 
-> Install Matters for me by following https://github.com/matthiasroder/matters.global/blob/main/INSTALL.md
+On macOS or Linux, install Git and uv. With Homebrew, run `brew install git uv`.
+On Debian or Ubuntu, install Git with `sudo apt-get install git` and install uv
+with `curl -LsSf https://astral.sh/uv/install.sh | sh`. Other platforms and
+package managers are listed in the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
 
-The [installation guide](INSTALL.md) installs the CLI on your computer and the two agent skills in your workspace. To connect an MCP client to your graphs, see the [local MCP guide](docs/local-mcp.md).
+Install the tagged release. The same command upgrades an older Matters installation.
 
-## Start a project
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+uv tool install --python 3.11 'https://github.com/matthiasroder/matters.global/archive/refs/tags/v0.3.0.tar.gz'
+uv tool update-shell
+export PATH="$(uv tool dir --bin):$PATH"
+matters project init --help
+```
 
-Create a code project with a local Git repository, a `src/` directory and a starter test.
+The package supplies the `matters` and `matters-beads` commands, the three Matters
+skills, and the Python dependencies for the starter tests and verifier.
+
+### 2. Initialize the project
+
+Run this from the directory that should contain your project.
 
 ```sh
 matters project init conference-app
 cd conference-app
-matters create 'launch the app (attendees can view the schedule)'
+```
+
+To add the full setup to an existing project, run `matters project init` from its
+root. You can also rerun the original command from its parent directory. Init
+fills in missing scaffold and skill files, keeps the graph and issue history,
+and loads the project's settings from `beads-verification.json` on each run.
+
+| In the project | What init installs |
+| --- | --- |
+| `.matters/matters.json` | Project graph, selected automatically inside the project |
+| `.agents/skills/` | `matters`, `matters-coach`, `matters-triage`, and the Beads skill |
+| `.claude/skills/` | Links to the three Matters skills for Claude Code |
+| `.beads/` | Beads issue database and executable verification hook |
+| `AGENTS.md`, `CLAUDE.md` | Agent instructions for the project, with native Codex and Claude hooks |
+| `beads-verification.json` | Repository checks and the command for testing a submitted Bead |
+| `.git/`, `README.md`, `src/`, `tests/` | Local Git repository, project brief, source directory, and starter test |
+
+Init reuses `bd` on your `PATH`. If it is missing, init downloads the official
+Beads 1.3.2 binary for macOS or Linux on arm64 or x86-64, verifies its SHA-256,
+and installs it in `~/.local/bin`. For another architecture, install a compatible
+`bd` first. [Beads release binaries](https://github.com/gastownhall/beads/releases/tag/v1.3.2)
+
+For a planning project, run `matters project init conference --no-code`. This
+installs the project brief, graph, and three Matters skills and works without Git
+or Beads. Run init again in code mode to add them later.
+
+### 3. Check the installation
+
+Run these in the new code project. The first two commands should point inside
+this project. The starter test reads the project graph.
+
+```sh
+matters state-path
+bd where
+bd ready
+bd setup codex --check
+bd setup claude --check
+test -x .beads/hooks/on_update
+matters-beads pending
 python3 -m unittest discover -s tests
 ```
 
-For a general project, use `matters project init conference --no-code`. Both
-forms create a project brief in `README.md` and an empty graph in
-`.matters/matters.json`. Omit the directory to initialize the current folder.
-Existing files and Git history are preserved. Git setup is local to your machine.
+Open Codex or Claude Code in the project (restart an existing session to pick up
+the new skills). To create a first Matter, run
+`matters create 'launch the app (attendees can view the schedule)'`.
+
+### 4. Use the enrolled verifier
+
+Code projects are enrolled during init, including before their first commit.
+Commit the project baseline before starting work on a linked Bead. The default
+checks run pytest in a disposable checkout of the submitted commit and require
+the selected acceptance tests to run and pass. For a different test stack,
+edit `beads-verification.json` and run `matters-beads install` from the project root.
+
+Before submitting your first linked Bead, install the Codex CLI (for example
+`npm install -g @openai/codex` with npm installed), then run `codex login`
+and `codex login status`. An authenticated Codex CLI runs the independent
+condition and documentation reviews, including for projects edited in Claude
+Code. [Codex CLI installation](https://developers.openai.com/codex/cli/)
+
+After claiming a linked Bead and committing its implementation, submit it with
+its acceptance test, replacing the example values with your issue and commits.
+
+```sh
+matters-beads submit "$id" --base "$before_work" --commit "$sha" --test tests/test_feature.py
+```
+
+See the [Beads verification workflow](docs/beads-verification.md) for target
+bindings, review results and documentation acceptance, and the
+[local MCP guide](docs/local-mcp.md) to connect an MCP client.
 
 ## Local Development
 

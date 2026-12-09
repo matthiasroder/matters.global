@@ -235,7 +235,8 @@ def execute(job, log):
         commands.extend((job["spec"]["acceptance_check"], t) for t in job["tests"])
         for number, (template, test) in enumerate(commands):
             report = Path(tmp) / f"result-{number}.xml"
-            argv = [test if s == "{test}" else s.replace("{repo}", repo).replace("{junit}", str(report))
+            literals = {"{python}": sys.executable, "{test}": test}
+            argv = [literals.get(s, s.replace("{repo}", repo).replace("{junit}", str(report)))
                     for s in template]
             print("$", shlex.join(argv), file=out, flush=True)
             result = sp.run(argv, cwd=checkout, env=env, stdin=sp.DEVNULL, stdout=out,

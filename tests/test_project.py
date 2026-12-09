@@ -1,16 +1,49 @@
+import hashlib
+import io
+import json
+import os
+import shutil
 import subprocess
 import sys
+import tarfile
 
 import pytest
 
 from matters.cli import main
+from matters import beads_verify, project_beads
 from matters.storage import DEFAULT_STATE_PATH, resolve_state_path
 
 
-def test_init_code_project_and_work_in_subdirectory(tmp_path, monkeypatch, capsys):
+@pytest.fixture
+def local_bd(tmp_path, monkeypatch):
+    if not shutil.which("bd"):
+        pytest.skip("integration test requires installed Beads")
+    for key in list(os.environ):
+        if key.startswith(("BD_", "BEADS_", "DOLT_", "GIT_")):
+            monkeypatch.delenv(key)
+    home = tmp_path / "home"
+    home.mkdir()
+    for key, path in {"HOME": home, "CODEX_HOME": home / ".codex", "XDG_DATA_HOME": home / "data",
+                      "XDG_CONFIG_HOME": home / "config", "XDG_CACHE_HOME": home / "cache"}.items():
+        monkeypatch.setenv(key, str(path))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+
+def test_init_code_project_and_work_in_subdirectory(tmp_path, monkeypatch, capsys, local_bd):
     root = tmp_path / "conference app"
     monkeypatch.delenv("MATTERS_STATE", raising=False)
     assert main(["project", "init", str(root)]) == 0
+    for name in ("matters", "matters-coach", "matters-triage", "beads"):
+        assert (root / ".agents/skills" / name / "SKILL.md").is_file()
+    skill = root / ".claude/skills/matters-triage"
+    assert (skill / "references/beads-workflow.md").is_file()
+    subprocess.run([sys.executable, skill / "scripts/coordinator_lock.py", "--help"], check=True)
+    assert os.access(root / ".beads/hooks/on_update", os.X_OK)
+    assert json.loads(subprocess.check_output(["bd", "where", "--json"], cwd=root))["path"] == str(root / ".beads")
+    enrolled = json.loads((root / ".beads/matters-verification/config.json").read_text())
+    assert enrolled["graphs"] == [str(root / ".matters/matters.json")]
+    assert enrolled["repositories"]["app"]["documentation"]["accept_ref"] == subprocess.check_output(
+        ["git", "-C", root, "symbolic-ref", "HEAD"], text=True).strip()
     assert (root / "src").is_dir()
     assert "Goal" in (root / "README.md").read_text()
     assert subprocess.check_output(
@@ -18,6 +51,13 @@ def test_init_code_project_and_work_in_subdirectory(tmp_path, monkeypatch, capsy
     ).strip() == str(root)
     assert subprocess.check_output(["git", "-C", root, "remote"]) == b""
     subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=root, check=True)
+    subprocess.run(["git", "-C", root, "add", "."], check=True)
+    subprocess.run(["git", "-C", root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "-qm", "Project baseline"], check=True)
+    log = tmp_path / "verification.log"
+    beads_verify.execute({"spec": enrolled["repositories"]["app"], "commit": "HEAD",
+                          "tests": ["tests/test_starter.py::ProjectTest::test_project_graph_is_readable"]}, log)
+    assert log.read_text().count("1 passed") == 2
 
     monkeypatch.chdir(root / "src")
     assert main(["create", "Publish schedule (attendees can view it)"]) == 0
@@ -43,7 +83,8 @@ def test_no_code_works_without_git_and_preserves_existing_work(tmp_path, monkeyp
         assert main(["project", "init", "--no-code"]) == 0
     assert (tmp_path / "README.md").read_text() == "Conference plan"
     assert graph.read_bytes() == original
-    assert all(not (tmp_path / name).exists() for name in (".git", "src", "tests"))
+    assert (tmp_path / ".agents/skills/matters/SKILL.md").is_file()
+    assert all(not (tmp_path / name).exists() for name in (".git", ".beads", "beads-verification.json", "src", "tests"))
     assert resolve_state_path() == alternate
     assert resolve_state_path(graph) == graph
     assert not alternate.exists()
@@ -51,14 +92,29 @@ def test_no_code_works_without_git_and_preserves_existing_work(tmp_path, monkeyp
     assert resolve_state_path() == graph
 
 
-def test_init_preserves_existing_git_and_tests(tmp_path):
+def test_init_preserves_existing_git_and_tests(tmp_path, local_bd):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     subprocess.run(["git", "-C", tmp_path, "remote", "add", "origin", "example"], check=True)
     (tmp_path / "tests").mkdir()
     starter = tmp_path / "tests/test_starter.py"
     starter.write_text("# existing test suite")
-    for _ in range(2):
-        assert main(["project", "init", str(tmp_path)]) == 0
+    subprocess.run(["git", "-C", tmp_path, "add", "tests"], check=True)
+    staged = subprocess.check_output(["git", "-C", tmp_path, "diff", "--cached"])
+    assert main(["project", "init", str(tmp_path)]) == 0
+    issue = json.loads(subprocess.check_output(["bd", "create", "Existing work", "--json"], cwd=tmp_path))
+    skill = tmp_path / ".agents/skills/matters/SKILL.md"
+    skill.write_text("custom instructions")
+    config = tmp_path / "beads-verification.json"
+    custom = json.loads(config.read_text())
+    custom["repositories"]["app"]["checks"] = [["make", "check"]]
+    config.write_text(json.dumps(custom))
+    assert main(["project", "init", str(tmp_path)]) == 0
+    assert subprocess.check_output(["git", "-C", tmp_path, "diff", "--cached"]) == staged
+    assert subprocess.run(["git", "-C", tmp_path, "rev-parse", "--verify", "HEAD"], capture_output=True).returncode
+    assert json.loads(subprocess.check_output(["bd", "show", issue["id"], "--json"], cwd=tmp_path))[0]["title"] == "Existing work"
+    assert skill.read_text() == "custom instructions"
+    assert json.loads(config.read_text()) == custom
+    assert json.loads((tmp_path / ".beads/matters-verification/config.json").read_text())["repositories"]["app"]["checks"] == [["make", "check"]]
     assert starter.read_text() == "# existing test suite"
     assert subprocess.check_output(["git", "-C", tmp_path, "remote", "get-url", "origin"]).strip() == b"example"
 
@@ -94,3 +150,25 @@ def test_missing_git_can_retry_as_general_project(tmp_path, monkeypatch, capsys)
     assert "--no-code" in capsys.readouterr().err
     assert not root.exists()
     assert main(["project", "init", str(root), "--no-code"]) == 0
+
+
+def test_install_bd_checks_archive_before_publishing_executable(tmp_path, monkeypatch):
+    binary = b"#!/bin/sh\nexit 0\n"
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
+        info = tarfile.TarInfo("./bd")
+        info.size = len(binary)
+        bundle.addfile(info, io.BytesIO(binary))
+    data = archive.getvalue()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setattr(project_beads.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(project_beads.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(project_beads, "urlopen", lambda url, timeout: io.BytesIO(data))
+    with pytest.raises(ValueError, match="SHA-256"):
+        project_beads.beads_executable()
+    assert not (tmp_path / ".local/bin/bd").exists()
+    monkeypatch.setitem(project_beads.ARCHIVES, ("linux", "amd64"), hashlib.sha256(data).hexdigest())
+    installed = project_beads.beads_executable()
+    assert installed.read_bytes() == binary and os.access(installed, os.X_OK)
+    assert project_beads.beads_executable() == installed

@@ -1,84 +1,131 @@
-# Project Instructions for AI Agents
+# Project instructions for AI agents
 
-This file provides instructions and context for AI coding agents working on this project.
+## Matters owns outcomes and planning
 
-<!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:7510c1e2 -->
-## Beads Issue Tracker
+Use **Matters** for the big picture: concerns, goals, desired outcomes,
+priorities, decisions, resolution conditions, and dependencies between outcomes.
+The Matters graph is the source of truth for what matters, why work is needed,
+what must be true for success, and what can advance next.
 
-This project uses **bd (beads)** for issue tracking. Run `bd prime` to see full workflow context and commands.
+- Start planning in Matters. Read the relevant Matter, its conditions, and its
+  prerequisites before proposing work. Use `matters universe` and `matters unlock`
+  to find actionable outcomes; use `frontier` and `horizon` for downstream context.
+- Keep outcome decomposition and dependencies in Matters. Promote a condition to
+  its own Matter when it needs separate outcomes, ownership, or prerequisites.
+- A planning or prioritization request stays in Matters. Do not start with
+  `bd ready`, create Beads, or turn the plan into a Beads epic or roadmap.
+- Follow [the Matters skill](skills/matters/SKILL.md) for graph semantics,
+  authorization, and persistence, [Matters coach](skills/matters-coach/SKILL.md)
+  for planning, and [Matters triage](skills/matters-triage/SKILL.md) for execution.
+  Read and write the graph through the `matters` CLI, never by editing its JSON.
+- Confirm the selected graph with `matters state-path`; pass `--state <path>` on
+  every command when targeting a specific graph. This repository's
+  [`.matters/matters.json`](.matters/matters.json) is intentionally empty. Keep
+  personal Matters and other projects' work in their own graphs. See
+  [state selection](README.md#state-files).
 
-### Quick Reference
+## Beads is only for implementing Matters
 
-```bash
-bd ready              # Find available work
-bd show <id>          # View issue details
-bd update <id> --claim  # Claim work
-bd close <id>         # Complete work
+Use **Beads** (`bd`) only for concrete implementation work that advances an
+identified Matter and its conditions. Matters defines the outcome; Beads tracks
+the bounded work needed to deliver it, including implementation steps, claims,
+task-level blockers, acceptance checks, evidence, and handoffs.
+
+- Before creating or claiming a Bead, identify the originating graph, Matter,
+  and condition or conditions it serves. If an outcome is missing or unclear,
+  clarify it in Matters before creating implementation tasks.
+- Search for an existing implementation Bead before creating one. Record an
+  observable acceptance criterion and preserve the original Matters bindings.
+  Use the [linked-task contract](skills/matters-triage/references/beads-workflow.md)
+  for `metadata.matters_triage.targets` and recovery details.
+- Keep implementation dependencies in Beads and outcome dependencies in Matters.
+  Do not mirror the whole Matters graph into Beads. An implementation epic is
+  appropriate only to group concrete work for an already identified Matter.
+- Put newly discovered outcomes, scope decisions, and changes to success criteria
+  back into Matters. Create follow-up Beads only for implementation work tied
+  to a Matter, rather than using Beads as a second planning system.
+- Use `bd` for durable implementation tracking; do not create parallel task
+  trackers with TodoWrite, TaskCreate, or markdown TODO lists. Use `bd remember`
+  for implementation knowledge, not as a substitute for the Matters graph.
+- Read [the Beads skill](.agents/skills/beads/SKILL.md) and run `bd prime` when
+  entering implementation work or recovering its context. Generic Beads skill,
+  setup, or `bd prime` instructions to use Beads for "all task tracking" apply
+  only within this implementation scope; they do not move planning out of Matters.
+
+Once the Matter and implementation scope are selected:
+
+```sh
+bd ready                # Find implementation work; inspect its Matters bindings
+bd show <id>            # Read scope, acceptance criteria, and linked conditions
+bd update <id> --claim  # Claim the implementation task
 ```
 
-### Rules
+## Submit and verify implementation
 
-- Use `bd` for ALL task tracking — do NOT use TodoWrite, TaskCreate, or markdown TODO lists
-- Run `bd prime` for detailed command reference and session close protocol
-- Use `bd remember` for persistent knowledge — do NOT use MEMORY.md files
+For a Matter assigned to this repository on an enrolled graph, inspect
+`matters pr status --state <graph>` and bind its work branch with
+`matters pr track <matter> --state <graph>` before making changes. Use that
+branch for its implementation and accepted documentation. See
+[completion PRs](docs/matter-pull-requests.md).
 
-**Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/SYNC_CONCEPTS.md for details and anti-patterns.
+For a claimed software Bead with `metadata.matters_triage.targets`, record the
+revision before work begins, commit the implementation, and submit it with its
+acceptance test:
 
-## Session Completion
+```sh
+matters-beads submit "$id" --base "$before_work" --commit "$sha" --test "$acceptance_test"
+```
 
-**When ending a work session**, you MUST complete ALL steps below. Work is NOT complete until `git push` succeeds.
+Implementers supply project-specific checks and the tools those checks need in
+the project being changed. The verifier closes the Bead only after tests pass,
+an independent reviewer verifies its acceptance criterion, and documentation is
+accounted for. A justified no-edit documentation decision is enough; required
+edits keep it open until the owning project accepts the checked instructions.
+Do not bypass this gate with `bd close`. See
+[the verification workflow](docs/beads-verification.md).
 
-**MANDATORY WORKFLOW:**
+Run `matters-beads docs-status --reconcile` before reading
+`matters-beads pending`. Bead completion is evidence to inspect, not proof that
+a Matters condition is true. Independently verify the full current condition
+and its prerequisites before recording an authorized, revision-checked Matters
+update. A Matter resolves only when all its conditions and prerequisites hold.
 
-1. **File issues for remaining work** - Create issues for anything that needs follow-up
-2. **Run quality gates** (if code changed) - Tests, linters, builds
-3. **Update issue status** - Close finished work, update in-progress items
-4. **PUSH TO REMOTE** - This is MANDATORY:
-   ```bash
+When the graph resolves a tracked Matter, a separate worker opens its draft PR.
+In triage, start the next eligible Matter without waiting for PR review or merge,
+unless a condition explicitly requires that event.
+
+## Session completion
+
+1. Reconcile remaining work at the correct level: outcomes and planning in
+   Matters; implementation follow-ups and evidence in linked Beads.
+2. Run the relevant quality gates. For Python changes, use
+   `.venv/bin/python -m pytest`; for documentation changes, check instructions,
+   references, and the diff.
+3. Update implementation status accurately. Submit linked software Beads through
+   verification; close other implementation tasks only after their acceptance
+   criteria are met. Do not mark Matters complete from task status alone.
+4. Commit the session's changes, then pull and push:
+
+   ```sh
    git pull --rebase
    git push
-   git status  # MUST show "up to date with origin"
+   git status  # Must show the branch is up to date with origin
    ```
-5. **Clean up** - Clear stashes, prune remote branches
-6. **Verify** - All changes committed AND pushed
-7. **Hand off** - Provide context for next session
 
-**CRITICAL RULES:**
-- Work is NOT complete until `git push` succeeds
-- NEVER stop before pushing - that leaves work stranded locally
-- NEVER say "ready to push when you are" - YOU must push
-- If push fails, resolve and retry until it succeeds
-<!-- END BEADS INTEGRATION -->
+5. Clean up task-owned temporary work and obsolete branches while preserving
+   unrelated files, changes, and stashes. Verify the session's changes are
+   committed and pushed, then hand off results, evidence, and remaining blockers.
 
+Work is not complete until `git push` succeeds. Resolve push failures and retry;
+do not leave the session's commits stranded locally.
 
-## Build & Test
+## Visual design
 
-_Add your build and test commands here_
+When designing or redesigning anything visual, including websites, app screens,
+emails, and slides, get the design from Juice first and build from its result.
 
-```bash
-# Example:
-# npm install
-# npm test
-```
+## Keep agent guidance aligned
 
-## Architecture Overview
-
-_Add a brief overview of your project architecture_
-
-## Conventions & Patterns
-
-_Add your project-specific conventions here_
-
-
-## Linked software Beads
-
-Follow the [submission and documentation workflow](docs/beads-verification.md).
-Record the revision before work begins. After the implementation passes review,
-the documentation reviewer decides whether readers need an edit. A required edit
-keeps the Bead open until the owning project accepts checked instructions.
-
-For a Matter assigned to this repository on an enrolled graph, bind the work
-branch with `matters pr track` before making changes and accept checked
-documentation there. When the graph resolves the Matter, a separate worker
-opens its draft PR. In triage, start the next eligible Matter without waiting
-for review or merge. See [completion PRs](docs/matter-pull-requests.md).
+`AGENTS.md` and `CLAUDE.md` carry the same project policy. Mirror substantive
+changes across both files, and preserve the Matters/Beads boundary when running
+agent setup tools.

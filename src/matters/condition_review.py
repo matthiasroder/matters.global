@@ -27,8 +27,9 @@ def obj(fields):
 
 
 STRING = {"type": "string"}
+OBSERVATION_ID = {"type": "string", "pattern": "^obs-[0-9a-f]{12}$", "minLength": 16, "maxLength": 16}
 ITEM = {"verdict": {"type": "string", "enum": GRADES}, "finding": STRING,
-        "observations": {"type": "array", "items": STRING}, "next_check": STRING}
+        "observations": {"type": "array", "items": OBSERVATION_ID}, "next_check": STRING}
 SCHEMA = obj(dict(commit=STRING, key=STRING, review_id=STRING, bead=obj(ITEM),
                   conditions={"type": "array", "items": obj(dict(target={"type": "integer"}, **ITEM))}))
 

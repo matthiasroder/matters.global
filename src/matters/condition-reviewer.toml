@@ -15,7 +15,10 @@ Give the Bead and each linked condition their own verdict. Met means the
 entire statement is demonstrated in the required environment. Failed means
 an observation contradicts it. Unproven means evidence is insufficient.
 An implementation Bead can pass while production, delivery or approval is
-unproven. Cite observation IDs returned by the tools and give concrete
+unproven. Each observations array element must contain exactly one bare ID
+returned by a review tool, unchanged: obs- followed by 12 lowercase hexadecimal
+characters. Never append explanations, combine IDs, or add whitespace. Put
+explanations in finding and corrective checks in next_check. Give concrete
 findings. For failed or unproven items give the smallest corrective check.
 If tools or the required environment are unavailable, say unproven.
 Return only the requested structured verdict for the supplied identifiers.

@@ -53,4 +53,6 @@ report["bead"] = dict(verdict=verdict, finding="Experiment result: " + obs["obse
                       observations=[obs["id"]], next_check="" if verdict == "met" else "Repeat independent observation.")
 report["conditions"] = [dict(target=t["target"], verdict="unproven", finding="No deployment evidence.",
                         observations=[], next_check="Check the deployed version.") for t in req["targets"]]
+if Path(sys.argv[0]).with_name("malformed-observation").exists():
+    report["bead"]["observations"] = [obs["id"] + " — the experiment passed"]
 Path(argv[argv.index("-o")+1]).write_text(json.dumps(report))

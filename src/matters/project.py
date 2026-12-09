@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from .codex_hooks import install_follow_hooks, validate_follow_hooks
 from .project_beads import beads_executable, init_beads
 from .rules import state_lock, state_lock_path
 from .storage import PROJECT_MARKER, PROJECT_STATE, load_state, save_state
@@ -88,15 +89,18 @@ def project_files(root, *, code):
 
 def check_destinations(root, files, links, *, code):
     graph = root / PROJECT_STATE
-    directories = {root / ".claude/skills"}
+    directories = {root / ".claude/skills", root / ".codex"}
     regular_files = {*files, graph, root / PROJECT_MARKER, state_lock_path(graph)}
+    regular_files.update(root / name for name in (
+        ".codex/hooks.json", ".codex/config.toml", ".codex/.gitignore",
+    ))
     if code:
         directories.update(root / name for name in (
-            ".beads/hooks", ".beads/matters-verification", ".codex", ".agents/skills/beads/agents",
+            ".beads/hooks", ".beads/matters-verification", ".agents/skills/beads/agents",
         ))
         regular_files.update(root / name for name in (
             "AGENTS.md", "CLAUDE.md", ".beads.gate.lock", ".beads/metadata.json",
-            ".codex/hooks.json", ".codex/config.toml", ".claude/settings.json",
+            ".claude/settings.json",
             ".agents/skills/beads/SKILL.md", ".agents/skills/beads/agents/openai.yaml",
         ))
     for path in (*regular_files, *directories):
@@ -112,6 +116,7 @@ def check_destinations(root, files, links, *, code):
             continue
         if (path.exists() or path.is_symlink()) and not (path / "SKILL.md").is_file():
             raise ValueError(f"Expected a Claude skill at {path}")
+    validate_follow_hooks(root)
 
 
 def init_project(directory, *, code):
@@ -159,5 +164,6 @@ def init_project(directory, *, code):
                 with (root / name).open("r+", encoding="utf-8") as instructions:
                     if "matters-beads submit" not in instructions.read():
                         instructions.write("\n\n" + AGENT_GUIDANCE)
+        install_follow_hooks(root)
         create_missing(root / PROJECT_MARKER, "")
     return root

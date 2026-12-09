@@ -27,7 +27,15 @@ matters follow --all --state <canonical-path> --attach
 matters follow --status
 ```
 
-Attachment uses `CODEX_THREAD_ID` or `CODEX_SESSION_ID`; supply `--session-id <id>` when the environment does not provide the current session id. Use `--directory <workspace>` when the hook belongs to a different work directory, and use that same directory for status or detach. Check that the active run has the intended canonical graph and scope before doing work. Reuse an already active matching run on resumption.
+Attachment uses `CODEX_THREAD_ID` or `CODEX_SESSION_ID`. If neither is set, use the current chat's ID for attachment and pass the same ID for status and detach.
+
+```sh
+matters follow <matter-id> --state <canonical-path> --attach --session-id <id>
+matters follow --status --session-id <id>
+matters follow --detach --session-id <id>
+```
+
+Use `--directory <workspace>` when the hook belongs to a different work directory. Use that same directory for attachment, status and detach. Check that the active run has the intended canonical graph and scope before doing work. Reuse an already active matching run on resumption.
 
 Attach installs the project `Stop` and `Interrupt` handlers while preserving unrelated hooks. Per-session run state lives under `.codex/matters-follow/`. Codex requires the user to review and trust new or changed hook definitions through `/hooks` or the desktop hook-review UI. A configured handler and passing protocol tests do not establish that Codex has trusted and executed it in this chat. If attachment or the required hook execution is unavailable, report the setup blocker; do not silently fall back to direct execution.
 
@@ -35,7 +43,7 @@ Outside a Codex session, `matters follow <matter-id> --state <canonical-path>` l
 
 The continuation loop must keep looking for executable work and useful preparation on blocked Matters. A turn that has not made a condition true is not a reason to stop. Labels suggesting human input or an external event help prioritize inspection; they do not prove that all preparation is exhausted. When no in-scope work can advance, explain the exact missing input or event and put `[MATTERS_WAITING]` on the final line. The first such report causes one continuation to audit the remaining scope, including blocked-Matter preparation. A repeated genuine wait for the unchanged scope may yield after that audit.
 
-Respect a user stop or pause immediately. Detach the current run with `matters follow --detach` before yielding to such a request; the `Interrupt` handler also deactivates the loop. Follow mode preserves the user's action limits and never substitutes for permission, evidence, task verification or revision-checked graph updates.
+Respect a user stop or pause immediately. Before yielding, detach the current run with `matters follow --detach` using the same explicit session ID and workspace when applicable. The `Interrupt` handler also deactivates the loop. Follow mode preserves the user's action limits and never substitutes for permission, evidence, task verification or revision-checked graph updates.
 
 ## Read and select work
 
@@ -80,6 +88,8 @@ JSON condition indexes are 0-based; `show` text and `mark` positions are 1-based
 
 ## Resume and finish
 
-On resumption, recover scope and authority from the user request, verify the matching follow run with `matters follow --status` or attach it before execution, reread the graph and inspect existing evidence before repeating earlier work. Verify the outcome of uncertain external actions before retrying them. For a tracked run, reacquire coordinator ownership and use the recovery table. Unchanged blockers wait for their recorded trigger.
+On resumption, recover scope and authority from the user request. Use `matters follow --status` with the same explicit session ID and workspace when applicable, and reread the graph. The `Stop` hook deactivates the run with status `scope_changed` if the set of Matters in scope changes. Compare the revised scope with the user's authorisation and obtain approval for any work outside it. Attach or reattach within the authorised scope as needed, and verify that the matching run is active before execution.
+
+Inspect existing evidence before repeating earlier work. Verify the outcome of uncertain external actions before retrying them. For a tracked run, reacquire coordinator ownership and use the recovery table. Unchanged blockers wait for their recorded trigger.
 
 Reconcile any work still in flight and refresh eligibility. Keep follow mode active while useful authorised work remains, including implementation and preparation that need several turns before a condition can be verified. Yield when the selected scope resolves, a full pass and the follow wait audit find no executable work or useful preparation within scope, an explicit user limit is reached, or the user stops or pauses the run. Report verified conditions and resolved matters with evidence, useful preparation, and what would unblock remaining work. Include task and journal references for tracked runs. A genuine wait ends with `[MATTERS_WAITING]` on its own final line; a user stop or pause detaches the run instead.

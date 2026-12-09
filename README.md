@@ -105,6 +105,13 @@ For a planning project, run `matters project init conference --no-code`. This
 installs the project brief, graph, and three Matters skills and works without Git
 or Beads. Run init again in code mode to add them later.
 
+With a Matters build that supports `matters follow --attach`, init configures the
+Matters `Stop` and `Interrupt` hooks in both code and no-code projects, preserves
+unrelated handlers, and leaves follow mode inactive until you attach or launch a
+run. If `.codex/config.toml` explicitly sets `features.hooks` to `false`, init
+fails. Enable hooks in that file before retrying. Codex requires review and trust
+of new or changed handlers before it runs them.
+
 ### 3. Check the installation
 
 Run these in the new code project. The first two commands should point inside
@@ -271,10 +278,19 @@ matters follow --status
 
 The target scope includes its transitive prerequisites. For an explicitly
 requested whole-graph run, use `matters follow --all --state project.json --attach`.
-Attachment uses `CODEX_THREAD_ID` or `CODEX_SESSION_ID`; `--session-id <id>` supplies
-the current id explicitly when needed. `--directory <workspace>` selects the
-workspace that owns the hook and local run state; use it for subsequent status
-and detach commands too. Check the reported graph and scope before execution.
+Attachment uses `CODEX_THREAD_ID` or `CODEX_SESSION_ID`. If neither is set,
+use the current chat's ID for attachment and pass the same ID when checking or
+stopping the run.
+
+```sh
+matters follow ship_first_version --state project.json --attach --session-id <id>
+matters follow --status --session-id <id>
+matters follow --detach --session-id <id>
+```
+
+If you select the hook-owning workspace with `--directory <workspace>`, use the
+same directory for attachment, status, and detach. Check that status shows an
+active run with the intended graph and scope before execution.
 
 Attachment merges the Matters `Stop` and `Interrupt` handlers with existing
 project hooks and keeps per-session state under `.codex/matters-follow/`.
@@ -302,11 +318,13 @@ The hook reads the graph. Codex records verified conditions through `matters mar
 within the authority you gave it. Follow mode has no default continuation cap;
 use `--max-continuations <n>` for an explicit limit. It yields when the scope is
 resolved, the audited wait is genuine, the explicit limit is reached or the user
-stops or pauses. To stop the current run:
+stops or pauses. The `Stop` hook also deactivates the run with status
+`scope_changed` if the set of Matters in scope changes. Check the revised scope
+against the user's authorization and obtain approval for any work outside it.
+Then reattach within the authorized scope and verify status before resuming.
 
-```sh
-matters follow --detach
-```
+To stop the current run, use `matters follow --detach`, adding the same explicit
+`--session-id` and `--directory` used for attachment when applicable.
 
 The `Interrupt` hook also deactivates the loop. An agent must detach immediately
 when asked to stop or pause. Outside Codex, `matters follow ship_first_version

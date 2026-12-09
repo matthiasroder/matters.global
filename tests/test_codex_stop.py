@@ -145,12 +145,13 @@ def test_interrupt_and_explicit_stop_deactivate_follow(graph, stop_event):
     assert run() == {}
 
 
-def test_duplicate_stop_dispatch_does_not_consume_two_continuations(graph, stop_event):
+def test_native_stop_continuations_can_reuse_the_same_turn_id(graph, stop_event):
     path, run = stop_event
-    assert run(turn_id="turn-one")["decision"] == "block"
-    assert run(turn_id="turn-one") == {}
-    assert json.loads(path.read_text())["continuations"] == 1
-    assert run(turn_id="turn-two")["decision"] == "block"
+    for continuation in range(20):
+        assert run(turn_id="turn-one", stop_hook_active=continuation > 0)["decision"] == "block"
+    current = json.loads(path.read_text())
+    assert current["continuations"] == 20
+    assert current["last_stop_turn"] == "turn-one"
 
 
 def test_follow_launch_has_stop_interrupt_and_unlimited_default(graph, monkeypatch):

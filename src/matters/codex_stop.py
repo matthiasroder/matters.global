@@ -288,9 +288,8 @@ def stop():
                     output = _finish(run, "stopped", "Matters follow paused by the user's interruption.")
                 else:
                     turn = event.get("turn_id")
-                    if turn and run.get("last_stop_turn") == turn:
-                        print("{}")
-                        return
+                    # A Stop continuation remains in the same Codex turn. Its
+                    # turn_id is diagnostic, not a unique hook invocation id.
                     output = _decision(event, run)
                     if turn:
                         run["last_stop_turn"] = turn

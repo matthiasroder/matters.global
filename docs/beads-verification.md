@@ -104,6 +104,73 @@ below so a fresh review can reuse passing checks.
 
 ## Project-specific checks
 
+### Choose the scope of testing
+
+Choose acceptance tests for the task's complete behavior and its affected
+interfaces. During development, run these focused checks first. Run broader
+regression checks for changes to shared contracts, persistence, dependencies or
+workflow integration, and verify the final combined revision before delivery.
+Several tasks delivered at that revision can share the same repository-check
+evidence; the number of tasks is not a reason to repeat an identical full suite.
+Keep the submitted code stable while its verification and documentation gates
+settle. A defect repair needs a new submission; a reviewer timeout on unchanged
+code can reuse passed checks through the review-only retry below.
+
+The enrollment's `checks` are common regression commands; `acceptance_check`
+runs separately for each submitted selector. A full pytest suite is a useful
+common check, not a universal requirement for every kind of change. Projects
+choose appropriate common checks and documentation checks. Metadata or prose
+changes do not automatically justify rerunning unrelated application tests,
+but executable examples and changed graph bindings still need their own checks.
+
+### Share identical repository checks
+
+Enable sharing only for checks whose external inputs can be declared and kept
+stable. Add this to the repository entry, then repeat `matters-beads install`:
+
+```json
+"shared_checks": {
+  "inputs": [".venv"],
+  "epoch": "local-runtime-1"
+}
+```
+
+`inputs` is a nonempty array of literal files or directories, relative to the
+enrolled repository or absolute. Include the environment used by the command,
+external tools and libraries, and any data read outside the submitted checkout.
+Directory fingerprints include nested files and resolved symlink targets;
+inode, size, mode, modification time and change time detect local changes.
+The verifier also fingerprints its interpreter and each check executable and
+includes the check commands, timeout, limited execution environment and host
+runtime in the key. An optional `epoch` invalidates evidence after an external
+change not represented by these files. Do not enable sharing for checks of live
+services or other changing state that cannot be represented this way.
+
+A local shared lock makes concurrent tasks at the same immutable commit wait
+for one repository-check run. Passing results and their hashed logs are stored
+under `.beads/matters-verification/repository-checks/`. The task log includes
+the common output and identifies reuse. When a shared receipt is available,
+the task result records the shared key and the path to `checks.log`. The
+shared receipt is `result.json` alongside that log. Changed commits, commands,
+declared inputs or runtime fingerprints get a new key. Changed inputs during
+execution prevent caching. Failed, interrupted, missing or corrupt results
+are not reused.
+
+To request a fresh common check run for an open Bead at the same commit, set
+`shared_checks.epoch` to a new value, run `matters-beads install`, and resubmit
+with the original base, commit and test selectors. Invalidating shared evidence
+affects the next execution of repository checks. Resuming the existing
+submission can still reuse its saved task result and skip check execution.
+Leave shared receipt directories in place during verification so concurrent
+workers keep using the same lock.
+
+Only repository checks are shared. Each task still runs its selected acceptance
+tests and receives its own independent review and documentation assessment.
+Current condition bindings and prerequisites are rechecked through the existing
+Matters workflow. Sharing grants no approval or business acceptance. Reuse across
+different commits is deliberately unsupported; it would need declared source
+inputs for each check rather than a blanket exemption for documentation files.
+
 The person implementing a change supplies any tools, test data and setup
 needed to demonstrate it in the affected project. To make a check available
 to the independent reviewer, list its command under `review.experiments` in

@@ -135,6 +135,19 @@ or the Bead comment to find the test log. Submit a fixed commit after a
 failure. Repeated updates reuse the same result. Use `--retry` only to repeat a
 failed identical submission, for example after fixing the local test environment.
 
+Choose focused acceptance tests for the whole task and its affected interfaces.
+Run broad regression checks at meaningful integration points, especially for
+shared contracts, persistence or dependency changes. Finish a useful batch and
+keep its submitted code stable while gates settle. Several tasks at one revision
+can share identical repository checks when the project enables `shared_checks`
+and declares its stable environment inputs; acceptance tests, independent
+verdicts and documentation decisions remain task-specific. Inspect existing
+receipts before resubmitting. A reviewer timeout on unchanged work should use
+the review-only retry, not a new submission that repeats passed tests. Metadata
+or prose changes need relevant checks and current binding review, rather than
+automatically repeating unrelated application tests. See the verification guide
+for sharing configuration and invalidation limits.
+
 At the start of a tracked run, on resumption, and after software work returns,
 run `matters-beads docs-status --reconcile`, then read `matters-beads pending` in the enrolled workspace. Each item includes
 the Bead criterion, tested commit, independent per-condition verdicts, observations, original bindings and a

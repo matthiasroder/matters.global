@@ -6,6 +6,7 @@
       "acceptance_check": ["{repo}/.venv/bin/python", "-m", "pytest", "-q", "--junitxml={junit}", "{test}"],
       "review": {
         "experiments": {
+          "repository_check_sharing": ["{repo}/.venv/bin/python", "-m", "pytest", "-q", "tests/test_repository_checks.py"],
           "follow_lifecycle": ["{repo}/.venv/bin/python", "-m", "pytest", "-q", "tests/test_codex_stop.py"],
           "follow_hook_installation": ["{repo}/.venv/bin/python", "-m", "pytest", "-q", "tests/test_codex_hooks.py", "tests/test_project.py"],
           "review_observation_ids": ["{repo}/.venv/bin/python", "-m", "pytest", "-q", "tests/test_condition_review.py"]

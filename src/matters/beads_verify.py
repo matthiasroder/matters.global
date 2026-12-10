@@ -14,7 +14,7 @@ import tempfile
 import time
 from xml.etree import ElementTree
 
-from matters import condition_review, documentation, matter_pr
+from matters import condition_review, documentation, matter_pr, repository_checks
 
 AWAITING = "awaiting_verification"
 FILENAME = "beads-verification.json"
@@ -88,6 +88,7 @@ def install(root):
                     not isinstance(argv, list) or not argv or not all(isinstance(s, str) and s for s in argv)
                     for argv in [*checks, acceptance])):
             raise ValueError(f"{name} needs repository checks and an acceptance_check with a {{test}} argument")
+        repository_checks.configuration(spec)
     hook = where / "hooks" / "on_update"
     header = "#!/bin/sh\n# Managed by matters-beads\n"
     if hook.is_symlink() or (hook.exists() and not hook.read_text().startswith(header)):
@@ -192,7 +193,7 @@ def register(root, args):
         if issue["status"] not in ("in_progress", AWAITING):
             raise ValueError("Claim the Bead before submitting it for verification")
         gate = ensure_gate(root, args.id, current)
-        job = dict(details, gate=gate, key=key, title=issue.get("title",""),
+        job = dict(details, gate=gate, key=key, workspace=str(root), title=issue.get("title",""),
                    description=issue.get("description",""))
         put(pointer, job)
         run(["bd", "-C", str(root), "update", args.id, "--if-status", issue["status"],
@@ -222,7 +223,7 @@ def execute(job, log):
         home.mkdir()
         env = {"HOME": str(home), "PATH": os.environ.get("PATH", os.defpath),
                "TMPDIR": tmp, "GIT_CONFIG_NOSYSTEM": "1", "PYTHONNOUSERSITE": "1",
-               "PYTHONPATH": str(checkout / "src"), "CI": "1"}
+               "PYTHONPATH": str(checkout / "src"), "CI": "1", "PYTHONDONTWRITEBYTECODE": "1"}
         run(["git", "-c", "core.hooksPath=/dev/null", "clone", "--quiet", "--no-checkout",
              "--local", "--no-hardlinks", "--", repo, str(checkout)], env=env)
         run(["git", "-c", "core.hooksPath=/dev/null", "-C", str(checkout), "checkout",
@@ -231,20 +232,30 @@ def execute(job, log):
             path = (checkout / test.split("::", 1)[0]).resolve()
             if not path.is_relative_to(checkout) or not path.is_file():
                 raise ValueError(f"Acceptance test missing from submitted commit: {test}")
-        commands = [(cmd, None) for cmd in job["spec"]["checks"]]
-        commands.extend((job["spec"]["acceptance_check"], t) for t in job["tests"])
-        for number, (template, test) in enumerate(commands):
-            report = Path(tmp) / f"result-{number}.xml"
-            literals = {"{python}": sys.executable, "{test}": test}
-            argv = [literals.get(s, s.replace("{repo}", repo).replace("{junit}", str(report)))
-                    for s in template]
-            print("$", shlex.join(argv), file=out, flush=True)
-            result = sp.run(argv, cwd=checkout, env=env, stdin=sp.DEVNULL, stdout=out,
-                            stderr=sp.STDOUT, timeout=job["spec"].get("timeout_seconds", 1800))
-            if result.returncode:
-                raise ValueError(f"Check exited {result.returncode}: {shlex.join(argv)} (see {log})")
-            if test and any("{junit}" in arg for arg in template):
-                check_junit(report)
+        def commands(items, stream):
+            for number, (template, test) in enumerate(items):
+                report = Path(tmp) / f"result-{number}.xml"
+                literals = {"{python}": sys.executable, "{test}": test}
+                argv = [literals.get(s, s.replace("{repo}", repo).replace("{junit}", str(report)))
+                        for s in template]
+                print("$", shlex.join(argv), file=stream, flush=True)
+                result = sp.run(argv, cwd=checkout, env=env, stdin=sp.DEVNULL, stdout=stream,
+                                stderr=sp.STDOUT, timeout=job["spec"].get("timeout_seconds", 1800))
+                if result.returncode:
+                    raise ValueError(f"Check exited {result.returncode}: {shlex.join(argv)} (see {log})")
+                if test and any("{junit}" in arg for arg in template):
+                    check_junit(report)
+
+        def common(stream):
+            commands([(cmd, None) for cmd in job["spec"]["checks"]], stream)
+
+        receipt = None
+        if repository_checks.configuration(job["spec"]) is not None:
+            receipt = repository_checks.shared(job, env, common, out)
+        else:
+            common(out)
+        commands([(job["spec"]["acceptance_check"], t) for t in job["tests"]], out)
+        return receipt
 
 
 def verify(root, ident, expected=None, *, retry_docs=False, docs_note=None):
@@ -282,7 +293,7 @@ def verify(root, ident, expected=None, *, retry_docs=False, docs_note=None):
         if not outcome:
             try:
                 log = attempt / f"checks-{time.time_ns()}.log"
-                execute(job, log)
+                common_receipt = execute(job, log)
             except (OSError, ValueError, sp.TimeoutExpired) as exc:
                 outcome = dict(state="failed", id=ident, commit=job["commit"], error=str(exc),
                                log=str(log))
@@ -292,6 +303,8 @@ def verify(root, ident, expected=None, *, retry_docs=False, docs_note=None):
                 return outcome
             outcome = dict(state="passed", id=ident, commit=job["commit"], log=str(log),
                            criterion=job["criterion"], targets=job["targets"], key=key, tests=job["tests"])
+            if common_receipt is not None:
+                outcome["repository_checks"] = common_receipt
             put(path, outcome)
         if read(directory / "current.json")["key"] != key:
             raise ValueError("Submission superseded during verification")

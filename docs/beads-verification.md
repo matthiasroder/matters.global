@@ -87,6 +87,21 @@ A matching `met` verdict with recorded observations starts the documentation
 review. The verifier closes the gate and Bead together once that review is complete. Other live blockers or open children
 still prevent closure. A Beads operator with override authority can bypass a gate.
 
+Each verdict's `observations` array contains exact IDs returned by the review
+tools: one bare `obs-` ID with twelve lowercase hexadecimal characters per
+element. Explanations belong in `finding`, and corrective actions belong in
+`next_check`. The generation schema rejects explanatory suffixes, combined
+IDs and extra whitespace. The verifier still checks every ID against the
+same review session's recorded trace and requires the appropriate source or
+experiment evidence. It does not repair malformed references.
+
+This syntax constraint keeps reviewer version 2 and valid existing receipts
+compatible. The schema and runtime role come from the installed package;
+editing the repository's agent mirror alone does not update a verifier.
+Install the tested package between review attempts. A malformed response
+remains `review_blocked`; retry it using the submission command described
+below so a fresh review can reuse passing checks.
+
 ## Project-specific checks
 
 The person implementing a change supplies any tools, test data and setup

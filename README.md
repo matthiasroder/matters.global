@@ -105,6 +105,13 @@ For a planning project, run `matters project init conference --no-code`. This
 installs the project brief, graph, and three Matters skills and works without Git
 or Beads. Run init again in code mode to add them later.
 
+With a Matters build that supports `matters follow --attach`, init configures the
+Matters `Stop` and `Interrupt` hooks in both code and no-code projects, preserves
+unrelated handlers, and leaves follow mode inactive until you attach or launch a
+run. If `.codex/config.toml` explicitly sets `features.hooks` to `false`, init
+fails. Enable hooks in that file before retrying. Codex requires review and trust
+of new or changed handlers before it runs them.
+
 ### 3. Check the installation
 
 Run these in the new code project. The first two commands should point inside
@@ -260,30 +267,70 @@ flag retain their behavior. CLI condition numbers start at 1; the `index` in
 
 ### Follow a matter in Codex
 
-With Matters and the Codex CLI installed, start a local session for one graph
-target. Run this from the workspace where Codex should do the work.
+Execution triage always uses follow mode so a normal end-of-turn response does
+not end the work. Read-only graph reviews and planning do not start an execution
+loop. In an existing Codex chat, attach to that chat from its workspace:
 
 ```sh
-matters follow ship_first_version --state project.json
+matters follow ship_first_version --state project.json --attach
+matters follow --status
 ```
 
-On first use, review and trust the Matters `Stop` hook in Codex with `/hooks`.
-If Codex already finished its first response while the hook was awaiting trust,
-ask it to continue toward the same target.
+The target scope includes its transitive prerequisites. For an explicitly
+requested whole-graph run, use `matters follow --all --state project.json --attach`.
+Attachment uses `CODEX_THREAD_ID` or `CODEX_SESSION_ID`. If neither is set,
+use the current chat's ID for attachment and pass the same ID when checking or
+stopping the run.
+
+```sh
+matters follow ship_first_version --state project.json --attach --session-id <id>
+matters follow --status --session-id <id>
+matters follow --detach --session-id <id>
+```
+
+If you select the hook-owning workspace with `--directory <workspace>`, use the
+same directory for attachment, status, and detach. Check that status shows an
+active run with the intended graph and scope before execution.
+
+Attachment merges the Matters `Stop` and `Interrupt` handlers with existing
+project hooks and keeps per-session state under `.codex/matters-follow/`.
+Review and trust new or changed handlers in Codex with `/hooks` or the desktop
+hook-review UI. Installation and passing CLI/hook protocol tests do not prove
+that Codex has trusted and executed a hook in the current chat. Missing attachment
+or hook readiness is a setup blocker; execution triage does not fall back to an
+unprotected direct run.
 
 At the end of a turn, the hook reads the graph and considers the target and its
-transitive prerequisites. It continues with a false condition whose prerequisites
-are resolved. It yields when the target is resolved, progress needs human input
-or an external event, or a continuation fails to verify a new in-scope condition.
-Use `[human]` or `[external]` at the start of a condition label to explicitly
-identify a wait. The hook also recognizes common approval and confirmation labels.
-Codex can report a blocker that the graph does not label by explaining it and
-ending its response with `[MATTERS_WAITING]` on its own line.
+prerequisites, or the selected whole graph. It keeps looking for executable work
+and useful preparation on blocked Matters. Several turns of implementation may
+be needed before a condition can become true; the absence of a newly verified
+condition does not stop the loop. Human/external labels help prioritize the
+remaining work and do not themselves prove that all preparation is exhausted.
+
+When progress genuinely needs human input, an external event or missing access,
+Codex explains the exact blocker and ends with `[MATTERS_WAITING]` on its own
+line. The first report triggers one continuation to audit all remaining scope,
+including preparation on blocked Matters. A repeated genuine wait for unchanged
+scope may then yield. The hook checks the graph and the wait protocol; the agent
+still has to assess what useful work is possible and stay within its authority.
 
 The hook reads the graph. Codex records verified conditions through `matters mark`
-within the authority you gave it. The launch allows up to 12 hook continuations
-by default. Use `--max-continuations` to set a different limit. A new `matters follow`
-command starts a fresh run.
+within the authority you gave it. Follow mode has no default continuation cap;
+use `--max-continuations <n>` for an explicit limit. It yields when the scope is
+resolved, the audited wait is genuine, the explicit limit is reached or the user
+stops or pauses. The `Stop` hook also deactivates the run with status
+`scope_changed` if the set of Matters in scope changes. Check the revised scope
+against the user's authorization and obtain approval for any work outside it.
+Then reattach within the authorized scope and verify status before resuming.
+
+To stop the current run, use `matters follow --detach`, adding the same explicit
+`--session-id` and `--directory` used for attachment when applicable.
+
+The `Interrupt` hook also deactivates the loop. An agent must detach immediately
+when asked to stop or pause. Outside Codex, `matters follow ship_first_version
+--state project.json` launches a CLI session; `--launch` requests that explicitly.
+Agents attach to the current chat and preserve its constraints instead of
+implicitly starting another chat.
 
 ## Matter sources
 
@@ -324,8 +371,10 @@ the source file.
 
 The [triage skill](skills/matters-triage/SKILL.md) works through eligible conditions
 in the selected graph. It verifies each outcome and records completion with
-`mark --expected-revision`. Use [`matters follow`](#follow-a-matter-in-codex) when
-you want Codex to keep working toward one matter across turns.
+`mark --expected-revision`. Codex execution triage always activates
+[`matters follow`](#follow-a-matter-in-codex) in the current chat and keeps working
+across turns while useful authorised work remains. Reviews and planning remain
+read-only.
 
 For projects that track execution in Beads, the skill also supports
 [linked tasks and recovery](skills/matters-triage/references/beads-workflow.md).

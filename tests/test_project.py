@@ -39,6 +39,9 @@ def test_init_code_project_and_work_in_subdirectory(tmp_path, monkeypatch, capsy
     assert (skill / "references/beads-workflow.md").is_file()
     subprocess.run([sys.executable, skill / "scripts/coordinator_lock.py", "--help"], check=True)
     assert os.access(root / ".beads/hooks/on_update", os.X_OK)
+    codex_hooks = json.loads((root / ".codex/hooks.json").read_text())["hooks"]
+    assert {"Stop", "Interrupt", "SessionStart"} <= set(codex_hooks)
+    assert "matters-follow/" in (root / ".codex/.gitignore").read_text().splitlines()
     assert json.loads(subprocess.check_output(["bd", "where", "--json"], cwd=root))["path"] == str(root / ".beads")
     enrolled = json.loads((root / ".beads/matters-verification/config.json").read_text())
     assert enrolled["graphs"] == [str(root / ".matters/matters.json")]
@@ -84,6 +87,7 @@ def test_no_code_works_without_git_and_preserves_existing_work(tmp_path, monkeyp
     assert (tmp_path / "README.md").read_text() == "Conference plan"
     assert graph.read_bytes() == original
     assert (tmp_path / ".agents/skills/matters/SKILL.md").is_file()
+    assert {"Stop", "Interrupt"} <= set(json.loads((tmp_path / ".codex/hooks.json").read_text())["hooks"])
     assert all(not (tmp_path / name).exists() for name in (".git", ".beads", "beads-verification.json", "src", "tests"))
     assert resolve_state_path() == alternate
     assert resolve_state_path(graph) == graph
@@ -108,6 +112,19 @@ def test_init_preserves_existing_git_and_tests(tmp_path, local_bd):
     custom = json.loads(config.read_text())
     custom["repositories"]["app"]["checks"] = [["make", "check"]]
     config.write_text(json.dumps(custom))
+    hooks_path = tmp_path / ".codex/hooks.json"
+    hooks = json.loads(hooks_path.read_text())
+    own_stop = {"type": "command", "command": "preserve-team-stop"}
+    hooks["hooks"]["Stop"].append({"description": "team policy", "hooks": [own_stop]})
+    hooks_path.write_text(json.dumps(hooks, indent=4) + "\n")
+    codex_config = tmp_path / ".codex/config.toml"
+    codex_text = codex_config.read_text() + '\n# operator integration\n[mcp_servers.keep]\ncommand = "keep"\n'
+    codex_config.write_text(codex_text)
+    guidance = {}
+    for name in ("AGENTS.md", "CLAUDE.md"):
+        path = tmp_path / name
+        guidance[name] = path.read_text() + "\nProject-specific guidance must remain.\n"
+        path.write_text(guidance[name])
     assert main(["project", "init", str(tmp_path)]) == 0
     assert subprocess.check_output(["git", "-C", tmp_path, "diff", "--cached"]) == staged
     assert subprocess.run(["git", "-C", tmp_path, "rev-parse", "--verify", "HEAD"], capture_output=True).returncode
@@ -116,7 +133,22 @@ def test_init_preserves_existing_git_and_tests(tmp_path, local_bd):
     assert json.loads(config.read_text()) == custom
     assert json.loads((tmp_path / ".beads/matters-verification/config.json").read_text())["repositories"]["app"]["checks"] == [["make", "check"]]
     assert starter.read_text() == "# existing test suite"
+    assert json.loads(hooks_path.read_text()) == hooks
+    assert codex_config.read_text() == codex_text
+    assert all((tmp_path / name).read_text() == text for name, text in guidance.items())
     assert subprocess.check_output(["git", "-C", tmp_path, "remote", "get-url", "origin"]).strip() == b"example"
+
+
+def test_init_rejects_disabled_follow_hooks_before_scaffolding(tmp_path, capsys):
+    (tmp_path / ".codex").mkdir()
+    config = tmp_path / ".codex/config.toml"
+    config.write_text("[features]\nhooks = false\n")
+    with pytest.raises(SystemExit):
+        main(["project", "init", str(tmp_path), "--no-code"])
+    assert "explicitly disabled" in capsys.readouterr().err
+    assert config.read_text() == "[features]\nhooks = false\n"
+    assert not (tmp_path / "README.md").exists()
+    assert not (tmp_path / ".matters").exists()
 
 
 def test_nested_project_and_repository_boundaries(tmp_path, monkeypatch):

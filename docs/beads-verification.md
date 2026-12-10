@@ -148,12 +148,21 @@ services or other changing state that cannot be represented this way.
 
 A local shared lock makes concurrent tasks at the same immutable commit wait
 for one repository-check run. Passing results and their hashed logs are stored
-under `.beads/matters-verification/repository-checks/`. Every task log includes
-the common output and identifies reuse; its result records the shared key and
-receipt path. Changed commits, commands, declared inputs or runtime fingerprints
-get a new key. Changed inputs during execution prevent caching. Failed,
-interrupted, missing or corrupt results are not reused. Removing the shared
-receipt directory forces another run.
+under `.beads/matters-verification/repository-checks/`. The task log includes
+the common output and identifies reuse. When a shared receipt is available,
+the task result records the shared key and the path to `checks.log`. The
+shared receipt is `result.json` alongside that log. Changed commits, commands,
+declared inputs or runtime fingerprints get a new key. Changed inputs during
+execution prevent caching. Failed, interrupted, missing or corrupt results
+are not reused.
+
+To request a fresh common check run for an open Bead at the same commit, set
+`shared_checks.epoch` to a new value, run `matters-beads install`, and resubmit
+with the original base, commit and test selectors. Invalidating shared evidence
+affects the next execution of repository checks. Resuming the existing
+submission can still reuse its saved task result and skip check execution.
+Leave shared receipt directories in place during verification so concurrent
+workers keep using the same lock.
 
 Only repository checks are shared. Each task still runs its selected acceptance
 tests and receives its own independent review and documentation assessment.

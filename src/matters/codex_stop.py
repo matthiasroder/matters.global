@@ -96,7 +96,7 @@ def _guidance(target, state):
         f"Continue authorised Matters triage for {scope} at {str(state)!r}. "
         "Preserve the user's current instructions, limits, permissions and workspace ownership. "
         "Read `matters unlock --json` and `matters show --json` with this exact graph path. "
-        "Continue useful implementation, verification or preparation, including on blocked "
+        "Continue goaloriented implementation, including on blocked "
         "Matters: an unresolved prerequisite prevents resolution, not all work. Missing real "
         "inputs need not prevent building and testing independent components with synthetic "
         "data. Keep unproven conditions false. Use the project's Beads and independent "

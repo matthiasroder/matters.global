@@ -50,8 +50,9 @@ task-level blockers, acceptance checks, evidence, and handoffs.
   back into Matters. Create follow-up Beads only for implementation work tied
   to a Matter, rather than using Beads as a second planning system.
 - Use `bd` for durable implementation tracking; do not create parallel task
-  trackers with TodoWrite, TaskCreate, or markdown TODO lists. Use `bd remember`
-  for implementation knowledge, not as a substitute for the Matters graph.
+  trackers with TodoWrite, TaskCreate, or markdown TODO lists. Repository learning
+  logs are canonical for durable engineering findings; `bd remember` may retain
+  pointers to those logs.
 - Read [the Beads skill](.agents/skills/beads/SKILL.md) and run `bd prime` when
   entering implementation work or recovering its context. Generic Beads skill,
   setup, or `bd prime` instructions to use Beads for "all task tracking" apply
@@ -64,6 +65,25 @@ bd ready                # Find implementation work; inspect its Matters bindings
 bd show <id>            # Read scope, acceptance criteria, and linked conditions
 bd update <id> --claim  # Claim the implementation task
 ```
+
+## Architecture, implementation narratives, and learnings
+
+Read [ARCHITECTURE.md](ARCHITECTURE.md) before substantial software changes.
+Keep it grounded in inspected code and verified behavior. Describe proposed
+changes in an implementation narrative until they are implemented.
+
+For migrations, significant refactors, changes spanning several components, or
+work with substantial uncertainty, create `docs/implementation/<slug>.md` using
+[the narrative template](docs/implementation/README.md). Link it from the related
+Bead and identify the originating graph, Matter, and conditions. Maintain the
+approach when it changes and before handoff. Keep task status in Beads and
+outcome truth in Matters.
+
+Record material discoveries, failed approaches, experiments, and decisions in
+`logs/YYYY-MM-DD-<topic>.md` following [the log guide](logs/README.md). Include
+evidence and related work. When findings change the current architecture or
+approach, update the corresponding document in the same change and link the
+supporting log. On resumption, read current documents and relevant linked logs.
 
 ## Submit and verify implementation
 

@@ -54,6 +54,7 @@ namespaces = false
 matters = [
   "condition-reviewer.toml", "documentation-reviewer.toml", "documentation-writer.toml",
   "web_assets/*", "web_assets/vendor/*",
+  "project_templates/*.md",
   "project_skills/*/SKILL.md", "project_skills/*/references/*.md",
   "project_skills/*/agents/*.yaml", "project_skills/*/scripts/*.py",
 ]

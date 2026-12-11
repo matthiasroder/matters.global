@@ -76,7 +76,7 @@ def main(argv=None):
         description="Install a Matters graph and agent skills. Code projects also get Git, starter tests, "
                     "Beads issue tracking and automatic verification of linked Beads.")
     project_init.add_argument("directory", nargs="?", default=".", help="Project folder (default: current directory).")
-    project_init.add_argument("--no-code", action="store_true", help="Install the graph, brief and Matters skills only.")
+    project_init.add_argument("--no-code", action="store_true", help="Install the graph, Matters skills, guidance and learning logs without software tooling.")
     subparsers.add_parser(
         "state-path", parents=[state_parent], help="Print the resolved state path."
     )
@@ -518,9 +518,19 @@ def main(argv=None):
         except (RuleError, ValueError, OSError, SubprocessError) as error:
             parser.error(str(error))
         print(f"Initialized Matters project in {root}")
-        print("Graph: .matters/matters.json\nSkills: .agents/skills/ (also available to Claude Code)")
+        graph = root / ".matters/matters.json"
+        selected = resolve_state_path(cwd=root)
+        if not selected.is_absolute():
+            selected = root / selected
+        selected = selected.resolve()
+        print(f"Project graph (created or preserved): {graph}")
+        print(f"Selected graph inside project: {selected}")
+        if selected != graph:
+            print("MATTERS_STATE overrides the project graph. Unset it to select this project's graph.")
+        print("Skills: .agents/skills/ (also available to Claude Code)")
         if not args.no_code:
             print("Beads: .beads/\nVerification: beads-verification.json (on_update hook installed)")
+        print("Use Matters to define or select the outcomes you want to advance.")
         return 0
     if args.command == "pr":
         try:

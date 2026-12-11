@@ -28,10 +28,44 @@ class ProjectTest(unittest.TestCase):
 
 SKILLS = ("matters", "matters-coach", "matters-triage")
 PYTEST = ["{python}", "-m", "pytest", "-q"]
-AGENT_GUIDANCE = """## Matters and Beads
+MATTERS_GUIDANCE = """## Matters owns outcomes and planning
 
-Use the project-local Matters skills in `.agents/skills/` for the graph selected
-by `matters state-path`. Track implementation in Beads. For a claimed software
+Start planning by reading the graph selected by `matters state-path`. Pass
+`--state <path>` on every command when targeting a specific graph. Matters owns
+desired outcomes, resolution conditions, priorities, and prerequisite
+relationships. Define and change these through the project-local Matters skills
+in `.agents/skills/`, starting with `matters-coach` for outcome planning. Keep
+authoritative goals and completion criteria in Matters rather than the README.
+Initialization leaves a new graph empty; use Matters to define or select outcomes.
+
+Record material discoveries, failed approaches, experiments, and decisions in
+`logs/` according to `logs/README.md`. Include evidence and related work. Update
+the current documentation when findings change it, and link the supporting log.
+On resumption, read the current documents and relevant linked logs.
+"""
+
+CODE_GUIDANCE = """## Implementation, architecture, and verification
+
+These project rules govern implementation tracking, including generic Beads
+setup or `bd prime` guidance. Every implementation Bead must identify the
+originating graph, Matter, and conditions it advances. Beads owns implementation
+tasks, claims, blockers, progress, and acceptance evidence; start outcome planning
+in Matters rather than Beads. Keep task status in Beads and outcome truth in
+Matters. Repository logs are canonical for durable engineering learnings;
+`bd remember` may retain pointers to those logs.
+
+Read `ARCHITECTURE.md` before substantial software changes. Populate its initial
+scaffold from inspected code and verified behavior. It describes the current
+system; proposed changes belong in implementation narratives until implemented.
+For migrations, significant refactors, changes spanning several components, or
+work with substantial uncertainty, create `docs/implementation/<slug>.md` using
+`docs/implementation/README.md`. Link it from the related Bead and reference the
+originating graph and Matter. Maintain the narrative when the approach changes
+and before handoff; keep task status in Beads. When a discovery changes the
+architecture or approach, update the corresponding document in the same change
+and link the log entry.
+
+For a claimed software
 Bead linked to a Matter, record the starting commit, implement the change, then
 submit the committed work and its acceptance test for verification.
 
@@ -60,10 +94,26 @@ def create_missing(path, content):
 
 def project_files(root, *, code):
     brief = (
-        f"# {root.name}\n\n## Goal\n\nWhat should this project achieve?\n\n"
-        "## Completion criteria\n\nHow will you know the project is complete?\n"
+        f"# {root.name}\n\n<Short description of what this project contains.>\n\n"
+        "## Outcomes and priorities\n\n"
+        "Outcomes, resolution conditions, and prerequisites live in Matters.\n"
+        "Run `matters state-path` to confirm the selected graph. Use the Matters\n"
+        "coaching skill to define or revise outcomes.\n\n"
+        "## Working with this project\n\n"
+        + ("<Setup, run, and verification commands.>\n\n" if code else
+           "Use the project-local `matters-coach` skill to define outcomes and\n"
+           "choose next steps. Run `matters unlock` to inspect actionable outcomes.\n\n")
+        + "## Documentation\n\n"
+        + ("- [Architecture](ARCHITECTURE.md) — current system structure and constraints\n"
+           "- [Implementation narratives](docs/implementation/README.md) — approaches for substantial changes\n"
+           if code else "")
+        + "- [Learning logs](logs/README.md) — discoveries, experiments, and decisions\n"
     )
-    files = {root / "README.md": brief}
+    templates = Path(__file__).with_name("project_templates")
+    files = {
+        root / "README.md": brief,
+        root / "logs/README.md": (templates / "logs.md").read_text(encoding="utf-8"),
+    }
     skills_dir = root / ".agents/skills"
     bundle = Path(__file__).with_name("project_skills")
     for name in SKILLS:
@@ -77,6 +127,8 @@ def project_files(root, *, code):
         verification = {"path": ".", "checks": [PYTEST],
                         "acceptance_check": [*PYTEST, "--junitxml={junit}", "{test}"]}
         files.update({
+            root / "ARCHITECTURE.md": (templates / "architecture.md").read_text(encoding="utf-8"),
+            root / "docs/implementation/README.md": (templates / "implementation.md").read_text(encoding="utf-8"),
             root / "beads-verification.json": json.dumps({"repositories": {"app": verification}}, indent=2) + "\n",
             root / "src/.gitkeep": "",
             root / "tests/test_starter.py": STARTER_TEST,
@@ -93,13 +145,14 @@ def check_destinations(root, files, links, *, code):
     regular_files = {*files, graph, root / PROJECT_MARKER, state_lock_path(graph)}
     regular_files.update(root / name for name in (
         ".codex/hooks.json", ".codex/config.toml", ".codex/.gitignore",
+        "AGENTS.md", "CLAUDE.md",
     ))
     if code:
         directories.update(root / name for name in (
             ".beads/hooks", ".beads/matters-verification", ".agents/skills/beads/agents",
         ))
         regular_files.update(root / name for name in (
-            "AGENTS.md", "CLAUDE.md", ".beads.gate.lock", ".beads/metadata.json",
+            ".beads.gate.lock", ".beads/metadata.json",
             ".claude/settings.json",
             ".agents/skills/beads/SKILL.md", ".agents/skills/beads/agents/openai.yaml",
         ))
@@ -160,10 +213,17 @@ def init_project(directory, *, code):
                 path.symlink_to(target, target_is_directory=True)
         if code:
             init_beads(root, bd)
-            for name in ("AGENTS.md", "CLAUDE.md"):
-                with (root / name).open("r+", encoding="utf-8") as instructions:
-                    if "matters-beads submit" not in instructions.read():
-                        instructions.write("\n\n" + AGENT_GUIDANCE)
+        for name in ("AGENTS.md", "CLAUDE.md"):
+            path = root / name
+            create_missing(path, "")
+            with path.open("r+", encoding="utf-8") as instructions:
+                existing = instructions.read()
+                # Preserve existing guidance, including earlier initializer versions.
+                # Existing projects adopt revised sections through a reviewed edit.
+                if "## Matters owns outcomes and planning" not in existing:
+                    instructions.write("\n\n" + MATTERS_GUIDANCE)
+                if code and "## Implementation, architecture, and verification" not in existing:
+                    instructions.write("\n\n" + CODE_GUIDANCE)
         install_follow_hooks(root)
         create_missing(root / PROJECT_MARKER, "")
     return root

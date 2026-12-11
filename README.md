@@ -94,7 +94,10 @@ and loads the project's settings from `beads-verification.json` on each run.
 | `.beads/` | Beads issue database and executable verification hook |
 | `AGENTS.md`, `CLAUDE.md` | Agent instructions for the project, with native Codex and Claude hooks |
 | `beads-verification.json` | Repository checks and the command for testing a submitted Bead |
-| `.git/`, `README.md`, `src/`, `tests/` | Local Git repository, project brief, source directory, and starter test |
+| `.git/`, `README.md`, `src/`, `tests/` | Local Git repository, repository overview, source directory, and starter test |
+| `ARCHITECTURE.md` | Unpopulated scaffold for current system structure, constraints, and verified operating commands |
+| `docs/implementation/README.md` | Template and instructions for substantial implementation narratives |
+| `logs/README.md` | Instructions for recording discoveries, experiments, decisions, and evidence |
 
 Init reuses `bd` on your `PATH`. If it is missing, init downloads the official
 Beads 1.3.2 binary for macOS or Linux on arm64 or x86-64, verifies its SHA-256,
@@ -102,8 +105,42 @@ and installs it in `~/.local/bin`. For another architecture, install a compatibl
 `bd` first. [Beads release binaries](https://github.com/gastownhall/beads/releases/tag/v1.3.2)
 
 For a planning project, run `matters project init conference --no-code`. This
-installs the project brief, graph, and three Matters skills and works without Git
-or Beads. Run init again in code mode to add them later.
+installs the repository overview, graph, three Matters skills, `AGENTS.md`,
+`CLAUDE.md`, and learning-log instructions. It works without Git or Beads and
+omits the software architecture and implementation-narrative scaffolds. Run init
+again in code mode to add them later.
+
+A new graph starts empty. Define or select outcomes through Matters and its
+coaching skill. The README explains how to work with the project; authoritative
+goals, completion criteria, priorities, and prerequisites live in the graph.
+Init reports the project graph and the effective selected graph inside the new
+directory. `MATTERS_STATE` takes precedence over project discovery, including
+relative paths resolved from that directory; unset it to select the project
+graph automatically.
+
+For code projects, read `ARCHITECTURE.md` before substantial changes and populate
+it from inspected code and verified behavior. Use the narrative template for
+migrations, significant refactors, changes spanning several components, or work
+with substantial uncertainty. Link each narrative from its Bead and identify
+the originating graph and Matter. Keep implementation progress in Beads and
+outcome truth in Matters. Record material findings in `logs/` and incorporate
+their implications into current documentation in the same change.
+
+### Adopt the guidance in an existing project
+
+Upgrade the Matters package using your usual tagged installation, then rerun
+`matters project init` from the project root (or add `--no-code` for a planning
+project). Init fills missing scaffolds and appends missing guidance sections
+without replacing existing content. It preserves existing READMEs, architecture,
+narratives, logs, copied skills, and graph data. A preserved no-code README may
+need links to the software documentation after upgrading to code mode.
+
+Review existing `AGENTS.md` and `CLAUDE.md` against the generated guidance and
+keep their project policies aligned. Existing sections and copied skills are
+not automatically refreshed; review their changes before updating them. Move
+authoritative goals and completion criteria from an older README through the
+normal Matters workflow, then replace those sections with navigation to the
+selected graph. Initialization does not import prose into the graph.
 
 With a Matters build that supports `matters follow --attach`, init configures the
 Matters `Stop` and `Interrupt` hooks in both code and no-code projects, preserves
@@ -131,6 +168,11 @@ python3 -m unittest discover -s tests
 Open Codex or Claude Code in the project (restart an existing session to pick up
 the new skills). To create a first Matter, run
 `matters create 'launch the app (attendees can view the schedule)'`.
+
+The initializer's [implementation narrative](docs/implementation/project-initializer.md)
+describes the documentation responsibilities and verification for this setup.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the engine and tool boundaries and
+[logs/README.md](logs/README.md) for recording learnings.
 
 ### 4. Use the enrolled verifier
 
